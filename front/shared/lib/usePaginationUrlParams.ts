@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { PaginationParams } from "@/shared/api";
 import { filterSizeError, type FilterCriterion } from "@/shared/api/filter-criteria";
 import { usePendingUrlState } from "./usePendingUrlState";
+import { normalizeOffice } from "./offices";
 import { DEFAULT_PAGE_SIZE, inspectSearchQuery, inspectTalkSearchParams } from "./pagination-params";
 
 export interface PaginationUrlState<TStatus extends string = string> {
@@ -51,10 +52,11 @@ export function usePaginationUrlParams<TStatus extends string>(
       ? inspectTalkSearchParams(rawQuery, sp.getAll("filters"))
       : { query: search.query, filters: [], errors: search.error ? [search.error] : [] };
 
+    const rawOffice = sp.get("office");
     return {
       page, pageSize, status, personal,
       query,
-      office: sp.get("office") ?? "",
+      office: advancedTalkFilters ? rawOffice ?? "" : normalizeOffice(rawOffice),
       filters,
       filterErrors: errors,
     };

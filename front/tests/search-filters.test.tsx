@@ -87,6 +87,35 @@ describe("Recherche et pagination", () => {
     expect(input).toHaveValue("Kotlin");
   });
 
+  it.each([[" PARIS ", "paris"], ["ancienne-agence", undefined]])(
+    "interprète l’agence %s d’un lien d’articles de la même manière côté client et serveur",
+    (rawOffice, expectedOffice) => {
+      setMockSearchParams(new URLSearchParams({ office: rawOffice }));
+      const { result } = renderHook(() => usePaginationUrlParams(statuses));
+      expect(result.current.office).toBe(expectedOffice ?? "");
+      expect(result.current.apiParams.office).toBe(expectedOffice);
+      expect(parsePaginationSearchParams({ office: rawOffice }, statuses).office).toBe(expectedOffice);
+    },
+  );
+
+  it("efface une recherche d’articles non soumise à la réinitialisation", async () => {
+    const onReset = vi.fn();
+    render(<ContributionFilters
+      statuses={statuses} labels={{ DRAFT: { label: "Brouillon" }, DONE: { label: "Terminé" } }}
+      status="DRAFT" onStatusChange={vi.fn()} personalLabel="Mes articles" personalOnly={false}
+      onPersonalChange={vi.fn()} query="" onSearch={vi.fn()} searchHint="Titre, personne"
+      office="" onOfficeChange={vi.fn()} total={3} onReset={onReset}
+    />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Filtres (1)" }));
+    await user.type(screen.getByRole("searchbox"), "Java");
+    await user.click(screen.getByRole("button", { name: "Réinitialiser" }));
+
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(onReset).toHaveBeenCalledOnce();
+  });
+
   it("masque la recherche panneau fermé et conserve la saisie à la réouverture", async () => {
     const onPersonalChange = vi.fn();
     render(<ContributionFilters

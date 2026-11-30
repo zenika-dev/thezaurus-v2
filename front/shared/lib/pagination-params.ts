@@ -1,6 +1,7 @@
 import type { PaginationParams } from "@/shared/api";
 
 import { inspectFilterCriteria } from "@/shared/api/filter-criteria";
+import { normalizeOffice } from "./offices";
 
 export const DEFAULT_PAGE_SIZE = 10;
 
@@ -53,6 +54,6 @@ export function parsePaginationSearchParams(
     status,
     personal,
     q: search.query?.trim() || undefined,
-    office: office || undefined,
+    office: (advancedTalkFilters ? office : normalizeOffice(office)) || undefined,
   };
 }

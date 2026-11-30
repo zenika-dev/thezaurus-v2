@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Funnel } from "lucide-react";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
@@ -30,6 +31,8 @@ interface ContributionFiltersProps<S extends string> {
 export function ContributionFilters<S extends string>({
   query, onSearch, searchHint, searchError, office, onOfficeChange, total, statuses, labels, status, onStatusChange, personalLabel, personalOnly, onPersonalChange, onReset,
 }: ContributionFiltersProps<S>) {
+  const [searchReset, setSearchReset] = useState(0);
+
   return (
     <div className="grid gap-3">
       {searchError && <p role="alert" className="text-sm text-destructive">{searchError}</p>}
@@ -42,7 +45,7 @@ export function ContributionFilters<S extends string>({
           label={personalLabel}
         />}
       >
-        <SearchField query={query} onSearch={onSearch} label="Rechercher" hint={searchHint} />
+        <SearchField key={searchReset} query={query} onSearch={onSearch} label="Rechercher" hint={searchHint} />
         <TextField select size="small" label="Agence" value={office} onChange={(event) => onOfficeChange(event.target.value)} sx={{ minWidth: 160 }}>
           <MenuItem value="">Toutes les agences</MenuItem>
           {Object.entries(agencyLabels).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
@@ -63,6 +66,7 @@ export function ContributionFilters<S extends string>({
           <Button
             type="button"
             onClick={() => {
+              setSearchReset(count => count + 1);
               if (onReset) {
                 onReset();
               } else {
