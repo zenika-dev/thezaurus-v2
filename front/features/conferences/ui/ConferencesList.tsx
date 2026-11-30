@@ -12,12 +12,18 @@ import {
 } from "@/entities/conference";
 import { StatusTag, TypeTag } from "@/features/conferences/ui";
 import { FilterChip, Surface } from "@/shared/ui";
-import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { conferenceApi } from "@/entities/conference";
+import { usePendingUrlState } from "@/shared/lib/usePendingUrlState";
 import { useDetailUrl } from "@/shared/lib/useDetailUrl";
 import { DetailUrlFeedback } from "@/shared/ui/DetailUrlFeedback";
 import { CopyDetailLinkButton } from "@/shared/ui/CopyDetailLinkButton";
+import TextField from "@mui/material/TextField";
+import MenuItem from "@mui/material/MenuItem";
+import { ConferenceType } from "@/shared/api";
+import { FilterPanel } from "@/shared/ui/FilterPanel";
+import { SearchField } from "@/shared/ui/SearchField";
 import dayjs from "dayjs";
 import {
   MapPin,
@@ -32,11 +38,30 @@ export function ConferencesList() {
   const { conferences } = useConferences();
   const detail = useDetailUrl("conference", "conferences", conferences, conferenceApi.getConference);
 
-  const [statusFilter, setStatusFilter] = useState<"All" | "Open" | "Closed">(
-    "All",
-  );
-  const [yearFilter, setYearFilter] = useState<"All" | number>("All");
-  const [sort, setSort] = useState("default");
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const pendingParamsRef = usePendingUrlState(params.toString());
+  const query = params.get("q") ?? "";
+  const type = params.get("type");
+  const typeFilter = ConferenceType.find(option => option === type) ?? "";
+  const cfp = params.get("cfp");
+  const statusFilter = cfp === "Open" || cfp === "Closed" || cfp === "None" ? cfp : "All";
+  const year = params.get("year") ?? "";
+  const yearFilter = /^\d{4}$/.test(year) ? Number(year) : "All";
+  const order = params.get("sort");
+  const sort = order === "submitted" || order === "accepted" ? order : "default";
+
+  function updateFilters(changes: Record<string, string>) {
+    const next = new URLSearchParams(pendingParamsRef.current);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    const search = next.toString();
+    pendingParamsRef.current = search;
+    router.push(search ? `${pathname}?${search}` : pathname, { scroll: false });
+  }
 
   const currentYear = new Date().getFullYear();
   const years = [...new Set([
@@ -44,7 +69,14 @@ export function ConferencesList() {
     ...conferences.map(conference => getConferenceYear(conference.date)).filter(Number.isFinite),
   ])].sort((left, right) => right - left);
 
+  const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const words = normalize(query).trim().split(/\s+/).filter(Boolean);
   const filteredConferences = conferences.filter((conference) => {
+    if (words.length) {
+      const text = normalize([conference.name, conference.location.city, conference.location.country, conference.location.address].filter(Boolean).join(" "));
+      if (!words.every(word => text.includes(word))) return false;
+    }
+    if (typeFilter && conference.type !== typeFilter) return false;
     if (statusFilter !== "All" && conference.cfpStatus !== statusFilter) {
       return false;
     }
@@ -65,7 +97,13 @@ export function ConferencesList() {
 
   return (
     <div className="flex flex-col gap-6">
+      <FilterPanel total={filteredConferences.length} activeCount={Number(Boolean(query)) + Number(Boolean(typeFilter)) + Number(statusFilter !== "All") + Number(yearFilter !== "All")}>
+        <SearchField query={query} onSearch={value => updateFilters({ q: value })} label="Rechercher une conférence" hint="Nom, ville, pays ou adresse" />
       <div className="flex items-center gap-6 flex-wrap">
+        <TextField select label="Type" size="small" value={typeFilter} onChange={event => updateFilters({ type: event.target.value })} sx={{ minWidth: 180 }}>
+          <MenuItem value="">Tous les types</MenuItem>
+          {ConferenceType.map(type => <MenuItem key={type} value={type}>{type}</MenuItem>)}
+        </TextField>
         <div className="flex items-center gap-2 flex-wrap">
           <Funnel size={14} className="text-text-muted shrink-0" />
           <span className="text-xs text-text-muted mr-2">Année :</span>
@@ -74,18 +112,18 @@ export function ConferencesList() {
               key={year}
               label={year === "All" ? "Toutes" : year.toString()}
               active={yearFilter === year}
-              onClick={() => setYearFilter(year)}
+              onClick={() => updateFilters({ year: year === "All" ? "" : String(year) })}
             />
           ))}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs text-text-muted mr-2">Statut CFP :</span>
-          {(["All", "Open", "Closed"] as const).map((status) => (
+          {(["All", "Open", "Closed", "None"] as const).map((status) => (
             <FilterChip
               key={status}
-              label={status === "All" ? "Tous" : status}
+              label={{ All: "Tous", Open: "Ouvert", Closed: "Fermé", None: "Sans CFP" }[status]}
               active={statusFilter === status}
-              onClick={() => setStatusFilter(status)}
+              onClick={() => updateFilters({ cfp: status === "All" ? "" : status })}
             />
           ))}
         </div>
@@ -94,7 +132,7 @@ export function ConferencesList() {
           Trier par :
           <select
             value={sort}
-            onChange={(event) => setSort(event.target.value)}
+            onChange={(event) => updateFilters({ sort: event.target.value === "default" ? "" : event.target.value })}
             className="rounded-lg border border-border bg-surface px-2 py-1.5 text-text"
           >
             <option value="default">Ordre initial</option>
@@ -103,12 +141,10 @@ export function ConferencesList() {
           </select>
         </label>
 
-        {(statusFilter !== "All" || yearFilter !== "All" || sort !== "default") && (
+        {(statusFilter !== "All" || yearFilter !== "All" || sort !== "default" || query || typeFilter) && (
           <button
             onClick={() => {
-              setStatusFilter("All");
-              setYearFilter("All");
-              setSort("default");
+              updateFilters({ q: "", type: "", cfp: "", year: "", sort: "" });
             }}
             className="flex text-xs items-center font-sans gap-1 cursor-pointer text-link border border-primary/20 px-3 py-1 rounded-2xl bg-primary/10 transition-colors no-underline hover:bg-primary/20 hover:text-link"
           >
@@ -128,6 +164,7 @@ export function ConferencesList() {
         </div>
       </div>
 
+      </FilterPanel>
       <DetailUrlFeedback loading={detail.loading} error={detail.error} onClose={detail.close} onRetry={detail.retry} />
       {detail.selected && detail.selectedId && <ConferenceDetailsDialog conference={detail.selected} onClose={detail.close} />}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -219,8 +256,7 @@ export function ConferencesList() {
 
         {filteredConferences.length === 0 && (
           <div className="p-8 text-center text-text-muted border border-border rounded-2xl md:col-span-2 lg:col-span-3">
-            Aucune conférence listée pour le moment. De nouvelles seront
-            ajoutées bientôt !
+            Aucune conférence ne correspond à ces critères.
           </div>
         )}
       </div>
