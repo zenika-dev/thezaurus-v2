@@ -98,11 +98,10 @@ hors du service Cloud Run. [Trafic et tags Cloud Run](https://docs.cloud.google.
 
 Pendant le déploiement mixte ou un rollback, une écriture de l’ancienne API marque les compteurs
 avec la version 1. Si une lecture de conférence rencontre cette version, elle recalcule les quatre
-compteurs à partir des documents complets de ses talks. Le catalogue ajoute une requête par
-conférence V1. L’hydratation de la projection Lucene a le même coût pour les conférences V1
-chargées, et une page qui en contient revient à Firestore pour afficher des compteurs cohérents. La prochaine mutation par la nouvelle API ou un redémarrage
-réconcilie les compteurs stockés. Le recalcul écarte les talks illisibles, comme la liste ouverte
-par un lien de compteur. Une conférence déjà marquée V2 peut nécessiter une réconciliation si ses
+compteurs à partir des documents complets de ses talks. Le catalogue groupe les conférences V1
+par lots de 30 identifiants. Une erreur dans un lot produit une réponse HTTP 503.
+La prochaine mutation par la nouvelle API ou un redémarrage
+réconcilie les compteurs stockés. Le recalcul écarte les talks illisibles. Une conférence déjà marquée V2 peut nécessiter une réconciliation si ses
 compteurs avaient été calculés avant cette règle et contiennent ces données historiques.
 Les imports directs doivent être drainés avant la migration
 car ils ne mettent pas à jour le marqueur de version.

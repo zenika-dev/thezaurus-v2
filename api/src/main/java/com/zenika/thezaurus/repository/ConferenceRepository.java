@@ -14,6 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,6 +40,8 @@ public class ConferenceRepository {
     /** Limite Firestore : un WriteBatch accepte au plus 500 opérations. */
     private static final int BATCH_SIZE = 500;
 
+    private static final int LEGACY_CONFERENCE_QUERY_LIMIT = 30;
+
     private String getCollectionName() {
         return FirestoreCollections.conferences(collectionPrefix);
     }
@@ -47,12 +50,28 @@ public class ConferenceRepository {
         ApiFuture<QuerySnapshot> query =
                 firestore.collection(getCollectionName()).get();
         QuerySnapshot querySnapshot = query.get();
-        var conferences = new ArrayList<Conference>();
+        var conferences = new LinkedHashMap<String, Conference>();
+        var legacyIds = new ArrayList<String>();
         for (var document : querySnapshot.getDocuments()) {
-            var conference = readConference(document);
-            if (conference != null) conferences.add(conference);
+            var stored = readStoredConference(document, logger);
+            if (stored == null) continue;
+            conferences.put(document.getId(), stored.conference());
+            if (stored.legacy()) legacyIds.add(document.getId());
         }
-        return conferences;
+
+        for (int offset = 0; offset < legacyIds.size(); offset += LEGACY_CONFERENCE_QUERY_LIMIT) {
+            var ids = legacyIds.subList(offset, Math.min(offset + LEGACY_CONFERENCE_QUERY_LIMIT, legacyIds.size()));
+            try {
+                var counts = ConferenceCounters.readLegacyCounts(talks(), ids);
+                for (String id : ids)
+                    counts.getOrDefault(id, ConferenceCounters.ZERO).applyTo(conferences.get(id));
+            } catch (ExecutionException failure) {
+                logger.errorv(failure, "Compteurs V1 indisponibles pour les conférences {0}", ids);
+                throw new WebApplicationException(
+                        "Compteurs de conférence temporairement indisponibles.", failure, 503);
+            }
+        }
+        return new ArrayList<>(conferences.values());
     }
 
     public Conference findById(String id) throws ExecutionException, InterruptedException {
@@ -65,27 +84,36 @@ public class ConferenceRepository {
         return readConference(document);
     }
 
+    private CollectionReference talks() {
+        return firestore.collection(FirestoreCollections.talks(collectionPrefix));
+    }
+
     private Conference readConference(DocumentSnapshot document) throws ExecutionException, InterruptedException {
-        return readConference(
-                document, () -> firestore.collection(FirestoreCollections.talks(collectionPrefix)), logger);
+        return readConference(document, this::talks, logger);
     }
 
     static Conference readConference(DocumentSnapshot document, Supplier<CollectionReference> talks, Logger logger)
             throws ExecutionException, InterruptedException {
-        Conference conference;
-        boolean legacy;
-        try {
-            conference = document.toObject(Conference.class);
-            legacy = ConferenceCounters.isLegacy(document);
-        } catch (RuntimeException failure) {
-            logger.errorv(failure, "Conférence {0} illisible, document ignoré", document.getId());
-            return null;
-        }
-        if (conference != null && legacy) {
+        var stored = readStoredConference(document, logger);
+        if (stored == null) return null;
+        var conference = stored.conference();
+        if (stored.legacy()) {
             ConferenceCounters.readLegacyCounts(talks.get(), document.getId()).applyTo(conference);
         }
         return conference;
     }
+
+    private static StoredConference readStoredConference(DocumentSnapshot document, Logger logger) {
+        try {
+            Conference conference = document.toObject(Conference.class);
+            return conference == null ? null : new StoredConference(conference, ConferenceCounters.isLegacy(document));
+        } catch (RuntimeException failure) {
+            logger.errorv(failure, "Conférence {0} illisible, document ignoré", document.getId());
+            return null;
+        }
+    }
+
+    private record StoredConference(Conference conference, boolean legacy) {}
 
     public Conference create(Conference conference) throws ExecutionException, InterruptedException {
         if (conference.getId() == null || conference.getId().isEmpty()) {

@@ -266,12 +266,15 @@ public class TalkRepository {
             if (newId != null && newId.isBlank()) newId = null;
             String oldId = stored != null ? ConferenceCounters.conferenceId(stored) : null;
             Map<String, DocumentSnapshot> conferenceDocuments = new HashMap<>();
-            if (selected != null
-                    && selected.getId() != null
-                    && !selected.getId().isBlank()) {
+            if (newId != null) {
+                if (!isConferenceDocumentId(newId)) {
+                    throw new WebApplicationException(
+                            "Identifiant de conférence invalide. Sélectionnez une conférence ou saisissez un nom libre.",
+                            400);
+                }
                 DocumentReference conferenceReference = firestore
                         .collection(FirestoreCollections.conferences(collectionPrefix))
-                        .document(selected.getId());
+                        .document(newId);
                 DocumentSnapshot conference =
                         transaction.get(conferenceReference).get();
                 if (!conference.exists() || Boolean.TRUE.equals(conference.getBoolean("deleting"))) {
@@ -280,7 +283,7 @@ public class TalkRepository {
                             409);
                 }
                 current = conference.toObject(Conference.class);
-                storedConference = Map.of("id", selected.getId());
+                storedConference = Map.of("id", newId);
                 conferenceDocuments.put(newId, conference);
             } else if (selected != null
                     && selected.getName() != null
