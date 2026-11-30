@@ -181,6 +181,7 @@ class TransactionalConferenceCountersTest {
                     ? ((Map<?, ?>) fields.getOrDefault("conference", Map.of())).get("id")
                     : fields.get(key);
         });
+        when(document.getString("conference.id")).thenAnswer(ignored -> (String) document.get("conference.id"));
         when(document.getLong(anyString())).thenAnswer(i -> {
             Object value = fields.get(i.getArgument(0));
             return value instanceof Number n ? n.longValue() : null;
@@ -507,6 +508,8 @@ class TransactionalConferenceCountersTest {
         var legacySnapshot = snapshot("test_conferences/a");
         when(query.getDocuments()).thenReturn(List.of(legacySnapshot));
         when(conferences.get()).thenReturn(ApiFutures.immediateFuture(query));
+        when(talks.whereIn("conference.id", List.of("a")))
+                .thenAnswer(ignored -> talks.whereEqualTo("conference.id", "a"));
         when(reference("test_conferences/a").get())
                 .thenAnswer(ignored -> ApiFutures.immediateFuture(snapshot("test_conferences/a")));
 
