@@ -45,7 +45,7 @@ public class TalkRepositoryTest {
     @Test
     void boundsOptionsReloadsWhenEveryReadIsInvalidated() throws Exception {
         Mockito.when(collection.get()).thenAnswer(ignored -> {
-            repository.invalidateFilterOptions();
+            repository.invalidateConferenceSearch("conference");
             return ApiFutures.immediateFuture(snapshot);
         });
 
@@ -85,7 +85,8 @@ public class TalkRepositoryTest {
                 var search = executor.submit(
                         () -> repository.findPaged(new TalkSearchQuery(0, 10, null, null, "", "paris")));
                 assertEquals(0, search.get(2, TimeUnit.SECONDS).total());
-                executor.submit(() -> repository.invalidateFilterOptions()).get(2, TimeUnit.SECONDS);
+                executor.submit(() -> repository.invalidateConferenceSearch("conference"))
+                        .get(2, TimeUnit.SECONDS);
                 firstRead.set(obsoleteSnapshot);
                 assertEquals(List.of(), loading.get(5, TimeUnit.SECONDS).formats());
                 assertEquals(List.of(), concurrent.get(5, TimeUnit.SECONDS).formats());

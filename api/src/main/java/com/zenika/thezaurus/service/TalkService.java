@@ -6,6 +6,7 @@ import com.zenika.thezaurus.model.Talk;
 import com.zenika.thezaurus.model.TalkFilterOptions;
 import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.model.TemplateContextPage;
+import com.zenika.thezaurus.repository.IndexedTalkSearch;
 import com.zenika.thezaurus.repository.TalkRepository;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -18,6 +19,9 @@ public class TalkService {
 
     @Inject
     TalkRepository repository;
+
+    @Inject
+    IndexedTalkSearch search;
 
     @Inject
     SecurityIdentity identity;
@@ -33,11 +37,13 @@ public class TalkService {
     public PagedResult<Talk> findPaged(TalkSearchQuery request, boolean personal)
             throws ExecutionException, InterruptedException {
         var criteria = request.withSpeakerEmail(personal ? getCurrentUserEmail() : null);
-        return repository.findPaged(criteria);
+        var indexed = search.find(criteria);
+        return indexed.isPresent() ? indexed.get() : repository.findPaged(criteria);
     }
 
     public TalkFilterOptions findFilterOptions() throws ExecutionException, InterruptedException {
-        return repository.findFilterOptions();
+        var indexed = search.findFilterOptions();
+        return indexed.isPresent() ? indexed.get() : repository.findFilterOptions();
     }
 
     public Talk findById(String id) throws ExecutionException, InterruptedException {

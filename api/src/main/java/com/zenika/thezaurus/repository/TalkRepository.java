@@ -47,7 +47,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -75,6 +77,8 @@ public class TalkRepository {
 
     private final Object optionsLock = new Object();
     private final ReentrantLock optionsLoadLock = new ReentrantLock();
+    private final AtomicLong searchRevision = new AtomicLong();
+    private volatile Consumer<SearchChange> searchChanges = change -> {};
     private final Cache<String, TalkFilterOptions> filterOptionsCache = CacheBuilder.newBuilder()
             .expireAfterWrite(java.time.Duration.ofSeconds(30))
             .build();
@@ -97,6 +101,79 @@ public class TalkRepository {
         return result;
     }
 
+    long searchRevision() {
+        return searchRevision.get();
+    }
+
+    void onSearchChange(Consumer<SearchChange> consumer) {
+        searchChanges = consumer;
+    }
+
+    record SearchChange(String id, boolean conference) {}
+
+    List<SearchDocument> searchDocuments() throws ExecutionException, InterruptedException {
+        return resolveSearchDocuments(
+                firestore.collection(getCollectionName()).get().get().getDocuments(), List.of());
+    }
+
+    List<SearchDocument> searchDocuments(Set<String> ids, List<SearchDocument> retained)
+            throws ExecutionException, InterruptedException {
+        return resolveSearchDocuments(readDocuments(getCollectionName(), ids), retained);
+    }
+
+    private List<SearchDocument> resolveSearchDocuments(
+            List<? extends DocumentSnapshot> documents, List<SearchDocument> retained)
+            throws ExecutionException, InterruptedException {
+        var talks = new LinkedHashMap<String, Talk>();
+        retained.forEach(document -> talks.put(document.id(), document.stored()));
+        for (var document : documents) {
+            if (!document.exists()) continue;
+            Talk talk = toTalkOrNull(document);
+            if (talk == null) continue;
+            talks.put(document.getId(), talk);
+        }
+        var conferenceIds = new LinkedHashSet<String>();
+        for (Talk talk : talks.values()) {
+            String id = linkedConferenceId(talk);
+            if (id != null) conferenceIds.add(id);
+        }
+        var conferences = new HashMap<String, Conference>();
+        var conferenceNames = new HashMap<String, Optional<String>>();
+        var legacyConferenceIds = new LinkedHashSet<String>();
+        for (var document : readDocuments(FirestoreCollections.conferences(collectionPrefix), conferenceIds)) {
+            if (document.exists()) {
+                conferenceNames.put(document.getId(), readConferenceSearchName(document));
+                var conference = readLinkedConference(document);
+                if (conference != null) {
+                    conferences.put(document.getId(), conference);
+                    if (ConferenceCounters.isLegacy(document)) legacyConferenceIds.add(document.getId());
+                }
+            }
+        }
+        return talks.entrySet().stream()
+                .map(entry -> {
+                    Talk talk = entry.getValue();
+                    String conferenceId = linkedConferenceId(talk);
+                    Talk resolved = conferenceId == null
+                            ? talk
+                            : talk.withConference(conferences.getOrDefault(
+                                    conferenceId,
+                                    new Conference(null, talk.conference().getName(), null)));
+                    String embeddedName =
+                            talk.conference() == null ? null : talk.conference().getName();
+                    String searchName = conferenceNames
+                            .getOrDefault(conferenceId, Optional.empty())
+                            .orElse(embeddedName);
+                    return new SearchDocument(
+                            entry.getKey(),
+                            talk,
+                            resolved,
+                            Objects.toString(searchName, ""),
+                            legacyConferenceIds.contains(conferenceId));
+                })
+                .toList();
+    }
+
     static String linkedConferenceId(Talk talk) {
         String id = talk.conference() == null ? null : talk.conference().getId();
         return isConferenceDocumentId(id) ? id : null;
@@ -109,6 +186,34 @@ public class TalkRepository {
                 && !id.equals(".")
                 && !id.equals("..")
                 && id.getBytes(StandardCharsets.UTF_8).length <= MAX_INDEXED_VALUE_BYTES;
+    }
+
+    private List<DocumentSnapshot> readDocuments(String collection, Set<String> ids)
+            throws ExecutionException, InterruptedException {
+        if (ids.isEmpty()) return List.of();
+        var refs = ids.stream().map(firestore.collection(collection)::document).toList();
+        var documents = new ArrayList<DocumentSnapshot>(refs.size());
+        for (int i = 0; i < refs.size(); i += BATCH_SIZE) {
+            documents.addAll(firestore
+                    .getAll(refs.subList(i, Math.min(i + BATCH_SIZE, refs.size()))
+                            .toArray(DocumentReference[]::new))
+                    .get());
+        }
+        return documents;
+    }
+
+    record SearchDocument(
+            String id, Talk stored, Talk resolved, String conferenceSearchName, boolean legacyConference) {
+        SearchDocument(String id, Talk stored, Talk resolved) {
+            this(
+                    id,
+                    stored,
+                    resolved,
+                    resolved.conference() == null
+                            ? ""
+                            : Objects.toString(resolved.conference().getName(), ""),
+                    false);
+        }
     }
 
     public TalkFilterOptions findFilterOptions() throws ExecutionException, InterruptedException {
@@ -179,7 +284,13 @@ public class TalkRepository {
                         .map(Conference::getName)));
     }
 
-    public void invalidateFilterOptions() {
+    public void invalidateConferenceSearch(String id) {
+        invalidateFilterOptions(new SearchChange(id, true));
+    }
+
+    private void invalidateFilterOptions(SearchChange change) {
+        searchChanges.accept(change);
+        searchRevision.incrementAndGet();
         synchronized (optionsLock) {
             filterOptionsCache.invalidate(FILTER_OPTIONS_KEY);
             filterOptionsCacheGeneration++;
@@ -585,14 +696,14 @@ public class TalkRepository {
             talk = talk.withId(UUID.randomUUID().toString());
         }
         Talk saved = save(talk, null);
-        invalidateFilterOptions();
+        invalidateFilterOptions(new SearchChange(saved.id(), false));
         return saved;
     }
 
     public Talk update(String id, Talk talk, java.util.function.Predicate<Talk> canEdit)
             throws ExecutionException, InterruptedException {
         Talk saved = save(talk.withId(id), canEdit);
-        invalidateFilterOptions();
+        invalidateFilterOptions(new SearchChange(id, false));
         return saved;
     }
 
@@ -717,7 +828,7 @@ public class TalkRepository {
             transaction.delete(reference);
             return null;
         });
-        invalidateFilterOptions();
+        invalidateFilterOptions(new SearchChange(id, false));
     }
 
     /** Réduit les copies embarquées, sans rapprochement par nom ni perte de la date Slack. */

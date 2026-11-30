@@ -11,6 +11,7 @@ import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.model.TalkStatus;
 import com.zenika.thezaurus.model.User;
 import com.zenika.thezaurus.model.Visibility;
+import com.zenika.thezaurus.repository.IndexedTalkSearch;
 import com.zenika.thezaurus.repository.TalkRepository;
 import io.quarkus.security.identity.SecurityIdentity;
 import java.security.Principal;
@@ -30,6 +31,7 @@ public class TalkServiceTest {
         identity = mock(SecurityIdentity.class);
         service = new TalkService();
         service.repository = repository;
+        service.search = mock(IndexedTalkSearch.class);
         service.identity = identity;
     }
 
