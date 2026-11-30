@@ -136,8 +136,10 @@ class TransactionalConferenceCountersTest {
             when(collection.select(
                             ConferenceCounters.VERSION_FIELD,
                             "deleting",
-                            "submittedTalksAmount",
-                            "acceptedTalksAmount"))
+                            ConferenceCounters.SUBMITTED_FIELD,
+                            ConferenceCounters.ACCEPTED_FIELD,
+                            ConferenceCounters.PENDING_FIELD,
+                            ConferenceCounters.REJECTED_FIELD))
                     .thenReturn(query);
             when(query.get()).thenAnswer(i -> {
                 List<QueryDocumentSnapshot> docs = data.keySet().stream()
@@ -191,17 +193,14 @@ class TransactionalConferenceCountersTest {
     }
 
     void conference(String id, long submitted, long accepted) {
-        data.put(
-                "test_conferences/" + id,
-                new HashMap<>(Map.of(
-                        "name",
-                        "Conference",
-                        "submittedTalksAmount",
-                        submitted,
-                        "acceptedTalksAmount",
-                        accepted,
-                        ConferenceCounters.VERSION_FIELD,
-                        1L)));
+        conference(id, new ConferenceCounters.Counts(Math.max(0, submitted - accepted), accepted, 0));
+        data.get("test_conferences/" + id).put(ConferenceCounters.SUBMITTED_FIELD, submitted);
+    }
+
+    void conference(String id, ConferenceCounters.Counts counts) {
+        var fields = new HashMap<>(counts.fields());
+        fields.put("name", "Conference");
+        data.put("test_conferences/" + id, fields);
     }
 
     void storedTalk(String id, String conference, String status) {
@@ -218,15 +217,29 @@ class TransactionalConferenceCountersTest {
         Map<String, Object> fields = data.get("test_conferences/" + id);
         assertEquals(submitted, ((Number) fields.get("submittedTalksAmount")).longValue());
         assertEquals(accepted, ((Number) fields.get("acceptedTalksAmount")).longValue());
-        assertEquals(1L, fields.get(ConferenceCounters.VERSION_FIELD));
+        assertEquals(ConferenceCounters.VERSION, fields.get(ConferenceCounters.VERSION_FIELD));
     }
 
     @ParameterizedTest
-    @CsvSource({"DRAFT,0,0", "PLANNED,0,0", "SUBMITTED,1,0", "REJECTED,1,0", "ACCEPTED,1,1", "DONE,1,1"})
-    void creationCountsEachStatus(String status, long submitted, long accepted) throws Exception {
+    @CsvSource({
+        "DRAFT,0,0,0,0",
+        "PLANNED,0,0,0,0",
+        "SUBMITTED,1,0,1,0",
+        "REJECTED,1,0,0,1",
+        "ACCEPTED,1,1,0,0",
+        "DONE,1,1,0,0"
+    })
+    void creationCountsEachStatus(String status, long submitted, long accepted, long pending, long rejected)
+            throws Exception {
         conference("a", 0, 0);
-        repository.create(talk("a", TalkStatus.valueOf(status)));
+        var created = repository.create(talk("a", TalkStatus.valueOf(status)));
+        assertEquals(submitted, created.conference().getSubmittedTalksAmount());
+        assertEquals(accepted, created.conference().getAcceptedTalksAmount());
+        assertEquals(pending, created.conference().getPendingTalksAmount());
+        assertEquals(rejected, created.conference().getRejectedTalksAmount());
         counts("a", submitted, accepted);
+        assertEquals(pending, data.get("test_conferences/a").get(ConferenceCounters.PENDING_FIELD));
+        assertEquals(rejected, data.get("test_conferences/a").get(ConferenceCounters.REJECTED_FIELD));
         assertEquals(0, scans);
     }
 
@@ -242,10 +255,17 @@ class TransactionalConferenceCountersTest {
     void statusChangesApplyOnlyTheDifference(String before, String after, long submitted, long accepted)
             throws Exception {
         var initial = ConferenceCounters.contribution(before);
-        conference("a", initial.submitted(), initial.accepted());
+        conference("a", initial);
         storedTalk("talk", "a", before);
-        repository.update("talk", talk("a", TalkStatus.valueOf(after)), ignored -> true);
+        var updated = repository.update("talk", talk("a", TalkStatus.valueOf(after)), ignored -> true);
         counts("a", submitted, accepted);
+        if (!before.equals("ACCEPTED") || !after.equals("DONE")) {
+            assertEquals(submitted, updated.conference().getSubmittedTalksAmount());
+            assertEquals(accepted, updated.conference().getAcceptedTalksAmount());
+        }
+        var expected = ConferenceCounters.contribution(after);
+        assertEquals(expected.pending(), data.get("test_conferences/a").get(ConferenceCounters.PENDING_FIELD));
+        assertEquals(expected.rejected(), data.get("test_conferences/a").get(ConferenceCounters.REJECTED_FIELD));
         if (before.equals("ACCEPTED") && after.equals("DONE")) assertTrue(conferenceWrites.isEmpty());
         assertEquals(0, scans);
     }
@@ -450,5 +470,51 @@ class TransactionalConferenceCountersTest {
         storedTalk("talk", "a", "SUBMITTED");
         repository.update("talk", talk("a", TalkStatus.ACCEPTED), ignored -> true);
         counts("a", 1, 1);
+    }
+
+    @Test
+    void migratesVersionOneToFourExactCounters() throws Exception {
+        data.put(
+                "test_conferences/a",
+                new HashMap<>(Map.of(
+                        "name",
+                        "Conference",
+                        ConferenceCounters.VERSION_FIELD,
+                        1L,
+                        ConferenceCounters.SUBMITTED_FIELD,
+                        4L,
+                        ConferenceCounters.ACCEPTED_FIELD,
+                        2L)));
+        storedTalk("pending", "a", "SUBMITTED");
+        storedTalk("rejected", "a", "REJECTED");
+        storedTalk("accepted", "a", "ACCEPTED");
+        storedTalk("done", "a", "DONE");
+
+        assertEquals(1, conferenceRepository.migrateStatistics());
+        counts("a", 4, 2);
+        assertEquals(1L, data.get("test_conferences/a").get(ConferenceCounters.PENDING_FIELD));
+        assertEquals(1L, data.get("test_conferences/a").get(ConferenceCounters.REJECTED_FIELD));
+        assertEquals(0, conferenceRepository.migrateStatistics());
+        assertEquals(1, scans);
+    }
+
+    @Test
+    void readsConsistentCountsAfterAnOldWriterDowngradesTheVersion() throws Exception {
+        conference("a", new ConferenceCounters.Counts(1, 0, 0));
+        storedTalk("talk", "a", "REJECTED");
+        data.get("test_conferences/a").put(ConferenceCounters.VERSION_FIELD, 1L);
+        var query = mock(QuerySnapshot.class);
+        var legacySnapshot = snapshot("test_conferences/a");
+        when(query.getDocuments()).thenReturn(List.of(legacySnapshot));
+        when(conferences.get()).thenReturn(ApiFutures.immediateFuture(query));
+        when(reference("test_conferences/a").get())
+                .thenAnswer(ignored -> ApiFutures.immediateFuture(snapshot("test_conferences/a")));
+
+        for (var conference : List.of(conferenceRepository.findAll().getFirst(), conferenceRepository.findById("a"))) {
+            assertEquals(1, conference.getSubmittedTalksAmount());
+            assertEquals(0, conference.getPendingTalksAmount());
+            assertEquals(1, conference.getRejectedTalksAmount());
+        }
+        assertEquals(1L, data.get("test_conferences/a").get(ConferenceCounters.VERSION_FIELD));
     }
 }

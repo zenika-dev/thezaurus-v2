@@ -2387,6 +2387,10 @@ export interface components {
             submittedTalksAmount?: number;
             /** Format: int32 */
             acceptedTalksAmount?: number;
+            /** Format: int32 */
+            pendingTalksAmount?: number;
+            /** Format: int32 */
+            rejectedTalksAmount?: number;
             cfpOpeningDate?: string;
             cfpClosingDate?: string;
             type?: components["schemas"]["ConferenceType"];

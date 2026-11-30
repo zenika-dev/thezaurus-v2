@@ -15,6 +15,8 @@ public class Conference {
     private String cfpStatus;
     private int submittedTalksAmount;
     private int acceptedTalksAmount;
+    private int pendingTalksAmount;
+    private int rejectedTalksAmount;
     private String cfpOpeningDate;
     private String cfpClosingDate;
     private ConferenceType type;
@@ -90,6 +92,22 @@ public class Conference {
 
     public void setAcceptedTalksAmount(int acceptedTalksAmount) {
         this.acceptedTalksAmount = acceptedTalksAmount;
+    }
+
+    public int getPendingTalksAmount() {
+        return pendingTalksAmount;
+    }
+
+    public void setPendingTalksAmount(int pendingTalksAmount) {
+        this.pendingTalksAmount = pendingTalksAmount;
+    }
+
+    public int getRejectedTalksAmount() {
+        return rejectedTalksAmount;
+    }
+
+    public void setRejectedTalksAmount(int rejectedTalksAmount) {
+        this.rejectedTalksAmount = rejectedTalksAmount;
     }
 
     public String getCfpOpeningDate() {

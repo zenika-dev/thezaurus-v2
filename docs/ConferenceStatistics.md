@@ -1,8 +1,8 @@
 # Statistiques par conférence
 
-Les compteurs `submittedTalksAmount` et `acceptedTalksAmount` sont stockés sur les conférences.
-La page ne lit plus les talks : une seule requête sur les conférences fournit les deux totaux,
-sans N+1. Les compteurs font toujours partie de la réponse de `GET /conferences` ; le paramètre
+Les compteurs `submittedTalksAmount`, `acceptedTalksAmount`, `pendingTalksAmount` et `rejectedTalksAmount` sont stockés sur les conférences.
+Pour les conférences V2, la lecture du catalogue récupère les quatre totaux stockés dans une seule requête.
+Les compteurs font toujours partie de la réponse de `GET /conferences` ; le paramètre
 inutilisé `includeStatistics` a été retiré du backend et du contrat OpenAPI.
 Le cache navigateur et son invalidation restent inchangés.
 
@@ -31,7 +31,8 @@ soumission : une modification de statut ou une suppression se répercute sur les
 
 - Soumissions : `SUBMITTED`, `ACCEPTED`, `REJECTED`, `DONE`.
 - Acceptations : `ACCEPTED` et `DONE`.
-- Brouillons et talks planifiés exclus. Un talk compte une fois, indépendamment des speakers.
+- En attente : `SUBMITTED`. Refus : `REJECTED`.
+- Les talks aux statuts `DRAFT` et `PLANNED` sont exclus. Un talk compte une fois, indépendamment des speakers.
 - Rattachement uniquement par identifiant ; les noms libres ne sont pas rapprochés automatiquement.
 
 ## Maintenance transactionnelle
@@ -61,15 +62,14 @@ Aucune Cloud Function, tâche périodique ou infrastructure supplémentaire n'es
 normalisation des rattachements historiques. La migration est activée par défaut via
 `thezaurus.migrations.startup=true` et désactivée dans les tests Quarkus sans Firestore.
 
-Chaque conférence sans `conferenceStatisticsVersion=1` est initialisée dans sa propre transaction :
-lecture de la conférence et de ses talks (projection du seul statut), remplacement des anciens
-compteurs et pose du marqueur. Une conférence vide reçoit deux zéros. Les conférences en cours de
+Chaque conférence sans `conferenceStatisticsVersion=2` est initialisée dans sa propre transaction :
+lecture de la conférence et désérialisation de ses talks complets, remplacement des anciens
+compteurs et pose du marqueur. Une conférence vide reçoit quatre zéros. Les conférences en cours de
 suppression sont ignorées. Les marqueurs sont projetés au scan initial pour éviter les transactions
 sur les conférences déjà migrées lors des démarrages suivants.
 
-Le marqueur ne suffit pas à valider une migration : les deux compteurs doivent être présents,
-positifs ou nuls, représentables par le modèle et les acceptations ne peuvent dépasser les
-soumissions. Des valeurs incomplètes ou invalides sont recalculées transactionnellement.
+Le marqueur ne suffit pas à valider une migration : les quatre compteurs doivent être présents, positifs ou nuls et représentables par le modèle.
+Les soumissions doivent égaler la somme des acceptations, des candidatures en attente et des refus. Des valeurs incomplètes ou invalides sont recalculées transactionnellement.
 La normalisation des rattachements historiques conserve les identifiants des conférences en
 cours de suppression ; seul le worker de suppression retire ces rattachements et leurs contributions.
 
@@ -79,11 +79,34 @@ conférence non migrée, elle initialise ses compteurs avant d'appliquer le delt
 transaction : aucune fenêtre entre le scan et l'incrément. L'application refuse de démarrer si une
 migration échoue. Le log indique le nombre de conférences initialisées.
 
-**Déploiement : arrêter/drainer les anciennes révisions et tout import écrivant directement les
-talks avant d'activer cette version et sa migration.** Les anciens writers ne maintiennent pas les
-compteurs : une transaction de migration ne peut pas corriger leurs écritures postérieures au
-marquage. Les writers de cette nouvelle version peuvent fonctionner concurremment avec la migration.
-Laisser les migrations activées jusqu'à un démarrage avec zéro conférence migrée. Les imports
+Pour la transition vers V2, drainer les writers V1 avant de démarrer les writers V2. Pour un retour
+à V1, drainer d’abord les writers V2. Des writers de versions différentes peuvent alterner le
+marqueur et provoquer des scans transactionnels répétés. Le déploiement Cloud Run doit assurer le
+drainage avant d’ouvrir les écritures à la nouvelle révision.
+
+Le workflow Cloud Run refuse le déploiement sur un service existant tant qu’une révision qui reçoit
+du trafic ou possède une URL de tag ne porte pas le label de révision
+`thezaurus-conference-counters: v2`. Le rollback automatique cible une révision V2 vérifiée.
+
+Pour la première bascule, l’opérateur organise une fenêtre de maintenance. Il suspend les entrées
+qui peuvent écrire, y compris les URL de tag, les tâches planifiées et les imports directs, puis
+vérifie que les écritures V1 en cours sont terminées. Il déploie ensuite la première révision V2 avec
+le label du manifeste et laisse la migration s’exécuter avant de rétablir les écritures. Un retour
+vers une image V1 suit la même procédure avec arrêt préalable des writers V2. Le label identifie la
+version du writer. L’opérateur vérifie séparément le drainage des écritures en cours et des writers
+hors du service Cloud Run. [Trafic et tags Cloud Run](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration)
+
+Pendant le déploiement mixte ou un rollback, une écriture de l’ancienne API marque les compteurs
+avec la version 1. Si une lecture de conférence rencontre cette version, elle recalcule les quatre
+compteurs à partir des documents complets de ses talks. Le catalogue ajoute une requête par
+conférence V1. L’hydratation de la projection Lucene a le même coût pour les conférences V1
+chargées, et une page qui en contient revient à Firestore pour afficher des compteurs cohérents. La prochaine mutation par la nouvelle API ou un redémarrage
+réconcilie les compteurs stockés. Le recalcul écarte les talks illisibles, comme la liste ouverte
+par un lien de compteur. Une conférence déjà marquée V2 peut nécessiter une réconciliation si ses
+compteurs avaient été calculés avant cette règle et contiennent ces données historiques.
+Les imports directs doivent être drainés avant la migration
+car ils ne mettent pas à jour le marqueur de version.
+Après l’arrêt des writers v1, laisser les migrations activées jusqu’à un démarrage qui ne trouve plus de conférence à réconcilier. Les imports
 futurs doivent emprunter le repository transactionnel.
 
 La migration est livrée dans le code ; aucune base distante n'a été migrée depuis ce chat.
