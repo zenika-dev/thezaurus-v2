@@ -125,6 +125,7 @@ describe("BlogPosts Pagination", () => {
     const personalBtn = await screen.findByRole("button", { name: "Mes articles" });
     await user.click(personalBtn);
 
+    await user.click(await screen.findByRole("button", { name: /^Filtres/ }));
     const draftBtn = await screen.findByRole("button", { name: "Idée" });
     await user.click(draftBtn);
 

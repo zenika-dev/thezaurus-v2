@@ -8,6 +8,7 @@ import com.zenika.thezaurus.service.BlogPostService;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
@@ -36,9 +37,11 @@ public class BlogPostResource {
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("pageSize") @DefaultValue("10") int pageSize,
             @QueryParam("status") BlogPostStatus status,
-            @QueryParam("personal") @DefaultValue("false") boolean personal)
+            @QueryParam("personal") @DefaultValue("false") boolean personal,
+            @QueryParam("q") @Size(max = 200) String searchQuery,
+            @QueryParam("office") String office)
             throws ExecutionException, InterruptedException {
-        return service.findPaged(page, pageSize, status, personal);
+        return service.findPaged(page, pageSize, status, personal, searchQuery, office);
     }
 
     @GET
