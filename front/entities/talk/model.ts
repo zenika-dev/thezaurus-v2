@@ -73,10 +73,10 @@ export const languageLabels: Record<string, string> = {
  * `TalkStatus` côté Java fait échouer la compilation ici tant qu'elle n'a pas de libellé.
  */
 export const talkStatusConfig: Record<TalkStatus, { label: string; text: string; bg: string; darkText: string; darkBg: string }> = {
-  DRAFT:     { label: "Draft",     ...statusTones.neutral },
-  PLANNED:   { label: "Idea",      ...statusTones.idea },
-  SUBMITTED: { label: "Submitted", ...statusTones.info },
-  ACCEPTED:  { label: "Accepted",  ...statusTones.success },
-  REJECTED:  { label: "Rejected",  ...statusTones.danger },
-  DONE:      { label: "Replayed",  ...statusTones.replayed },
+  DRAFT:     { label: "Brouillon",     ...statusTones.neutral },
+  PLANNED:   { label: "Planifié",      ...statusTones.idea },
+  SUBMITTED: { label: "Soumis", ...statusTones.info },
+  ACCEPTED:  { label: "Accepté",  ...statusTones.success },
+  REJECTED:  { label: "Refusé",  ...statusTones.danger },
+  DONE:      { label: "Réalisé",  ...statusTones.replayed },
 };

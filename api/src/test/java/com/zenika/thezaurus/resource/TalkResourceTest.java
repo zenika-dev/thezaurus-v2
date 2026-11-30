@@ -9,8 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.zenika.thezaurus.exception.TalkReviewException;
 import com.zenika.thezaurus.model.Role;
 import com.zenika.thezaurus.model.Talk;
+import com.zenika.thezaurus.model.TalkFilter;
 import com.zenika.thezaurus.model.TalkReviewRequest;
 import com.zenika.thezaurus.model.TalkReviewResponse;
+import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.model.TalkStatus;
 import com.zenika.thezaurus.model.User;
 import com.zenika.thezaurus.model.Visibility;
@@ -191,7 +193,7 @@ public class TalkResourceTest {
     @Test
     @DisplayName("GET /talks - retourne la liste des talks")
     public void testList() throws Exception {
-        Mockito.when(service.findPaged(0, 10, null, false))
+        Mockito.when(service.findPaged(new TalkSearchQuery(0, 10, null, null, null, null), false))
                 .thenReturn(new com.zenika.thezaurus.model.PagedResult<>(
                         Collections.singletonList(new Talk("1", "Titre", "Description")), 1, 0, 10, 1));
 
@@ -362,7 +364,7 @@ public class TalkResourceTest {
                         null,
                         null)
                 .withId("1");
-        Mockito.when(service.findPaged(0, 10, null, false))
+        Mockito.when(service.findPaged(new TalkSearchQuery(0, 10, null, null, null, null), false))
                 .thenReturn(new com.zenika.thezaurus.model.PagedResult<>(Collections.singletonList(talk), 1, 0, 10, 1));
 
         given().when()
@@ -446,7 +448,7 @@ public class TalkResourceTest {
     @Test
     public void testListDefault() throws Exception {
         Talk talk = new Talk("1", "Title", "Abstract");
-        Mockito.when(service.findPaged(0, 10, null, false))
+        Mockito.when(service.findPaged(new TalkSearchQuery(0, 10, null, null, null, null), false))
                 .thenReturn(new com.zenika.thezaurus.model.PagedResult<>(List.of(talk), 1, 0, 10, 1));
 
         given().when()
@@ -465,7 +467,7 @@ public class TalkResourceTest {
     @Test
     public void testListWithParams() throws Exception {
         Talk talk = new Talk("2", "Title 2", "Abstract 2");
-        Mockito.when(service.findPaged(2, 25, TalkStatus.PLANNED, true))
+        Mockito.when(service.findPaged(new TalkSearchQuery(2, 25, TalkStatus.PLANNED, null, null, null), true))
                 .thenReturn(new com.zenika.thezaurus.model.PagedResult<>(List.of(talk), 55, 2, 25, 3));
 
         given().when()
@@ -478,5 +480,93 @@ public class TalkResourceTest {
                 .body("totalPages", is(3))
                 .body("items.size()", is(1))
                 .body("items[0].id", is("2"));
+    }
+
+    @Test
+    public void testListWithConferenceAndAcceptedStatuses() throws Exception {
+        Talk talk = new Talk("done", "Title", "Abstract");
+        var filters = List.of(
+                new TalkFilter("conference", "oneOf", List.of("devfest")),
+                new TalkFilter("status", "oneOf", List.of("ACCEPTED", "DONE")));
+        Mockito.when(service.findPaged(
+                        Mockito.argThat(query -> query.page() == 0
+                                && query.pageSize() == 10
+                                && query.status() == null
+                                && query.text() == null
+                                && query.office() == null
+                                && query.speakerEmail() == null
+                                && query.filters().criteria().equals(filters)),
+                        Mockito.eq(false)))
+                .thenReturn(new com.zenika.thezaurus.model.PagedResult<>(List.of(talk), 1, 0, 10, 1));
+
+        given().queryParam("filters", """
+                        [{"field":"conference","operator":"oneOf","values":["devfest"]},
+                         {"field":"status","operator":"oneOf","values":["ACCEPTED","DONE"]}]
+                        """).get("/talks").then().statusCode(200).body("items[0].id", is("done"));
+        given().queryParam("filters", "not-json").get("/talks").then().statusCode(400);
+    }
+
+    @Test
+    void validatesTheEncodedFilterBudgetAtTheHttpBoundary() throws Exception {
+        Mockito.when(service.findPaged(Mockito.any(), Mockito.eq(false)))
+                .thenReturn(new com.zenika.thezaurus.model.PagedResult<>(List.of(), 0, 0, 10, 0));
+        String template = "[{\"field\":\"title\",\"operator\":\"contains\",\"values\":[\"%s\"]}]";
+        String encodedEmpty =
+                java.net.URLEncoder.encode(template.formatted(""), java.nio.charset.StandardCharsets.UTF_8);
+        int remaining = 3900 - "filters=".length() - "&q=kube".length() - encodedEmpty.length();
+
+        given().queryParam("filters", template.formatted("a".repeat(remaining)))
+                .queryParam("q", "kube")
+                .get("/talks")
+                .then()
+                .statusCode(200);
+        given().queryParam("filters", template.formatted("a".repeat(remaining + 1)))
+                .queryParam("q", "kube")
+                .get("/talks")
+                .then()
+                .statusCode(400)
+                .body("message", is("Les filtres de talks dépassent la taille autorisée"));
+    }
+
+    @Test
+    void rejectsCorruptedInvalidOrOversizedFilters() {
+        String valid = "{\"field\":\"replay\",\"operator\":\"missing\",\"values\":[]}";
+        for (String filters : List.of(
+                "null",
+                "[null]",
+                "[" + valid + "] true",
+                "[{\"field\":\"date\",\"operator\":\"equals\",\"values\":[\"2026-02-30\"]}]",
+                "[{\"field\":\"unknown\",\"operator\":\"contains\",\"values\":[\"Java\"]}]",
+                "[" + String.join(",", java.util.Collections.nCopies(33, valid)) + "]")) {
+            given().queryParam("filters", filters)
+                    .get("/talks")
+                    .then()
+                    .statusCode(400)
+                    .body("message", is("Filtres de talks invalides"));
+        }
+        var oversized = org.junit.jupiter.api.Assertions.assertThrows(
+                com.zenika.thezaurus.exception.ThezaurusException.class,
+                () -> new TalkResource().list(0, 10, null, false, null, null, " ".repeat(8193)));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                jakarta.ws.rs.core.Response.Status.BAD_REQUEST, oversized.getStatus());
+    }
+
+    @Test
+    void reportsUnexpectedListFailuresWithoutExposingTheCause() throws Exception {
+        Mockito.when(service.findPaged(new TalkSearchQuery(0, 10, null, null, null, null), false))
+                .thenThrow(new java.util.concurrent.ExecutionException(new IllegalStateException("internal detail")));
+
+        given().get("/talks").then().statusCode(500).body("message", is("Impossible de charger la liste des talks."));
+    }
+
+    @Test
+    void reportsInterruptedListRequestsAsUnavailable() throws Exception {
+        Mockito.when(service.findPaged(new TalkSearchQuery(0, 10, null, null, null, null), false))
+                .thenThrow(new InterruptedException("internal detail"));
+
+        given().get("/talks")
+                .then()
+                .statusCode(503)
+                .body("message", is("La liste des talks est temporairement indisponible."));
     }
 }

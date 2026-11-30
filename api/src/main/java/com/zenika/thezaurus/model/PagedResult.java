@@ -15,12 +15,12 @@ public record PagedResult<T>(List<T> items, long total, int page, int pageSize, 
         }
         int totalPages = (int) Math.ceil((double) total / pageSize);
         int safePage = Math.max(0, page);
-        int fromIndex = safePage * pageSize;
+        long fromIndex = (long) safePage * pageSize;
         if (fromIndex >= total) {
             return new PagedResult<>(Collections.emptyList(), total, safePage, pageSize, totalPages);
         }
-        int toIndex = Math.min(fromIndex + pageSize, (int) total);
-        List<T> subList = List.copyOf(allItems.subList(fromIndex, toIndex));
+        int toIndex = (int) Math.min(fromIndex + pageSize, total);
+        List<T> subList = List.copyOf(allItems.subList((int) fromIndex, toIndex));
         return new PagedResult<>(subList, total, safePage, pageSize, totalPages);
     }
 }

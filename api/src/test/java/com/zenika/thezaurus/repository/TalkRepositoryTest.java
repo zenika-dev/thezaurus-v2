@@ -6,10 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.api.core.ApiFutures;
+import com.google.api.core.SettableApiFuture;
 import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.Transaction;
@@ -17,12 +20,18 @@ import com.google.cloud.firestore.WriteBatch;
 import com.google.cloud.firestore.WriteResult;
 import com.zenika.thezaurus.model.Conference;
 import com.zenika.thezaurus.model.Talk;
+import com.zenika.thezaurus.model.TalkFilter;
+import com.zenika.thezaurus.model.TalkFilterQuery;
+import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.model.TalkStatus;
 import jakarta.ws.rs.WebApplicationException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +41,326 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 public class TalkRepositoryTest {
+
+    @Test
+    void boundsOptionsReloadsWhenEveryReadIsInvalidated() throws Exception {
+        Mockito.when(collection.get()).thenAnswer(ignored -> {
+            repository.invalidateFilterOptions();
+            return ApiFutures.immediateFuture(snapshot);
+        });
+
+        var error =
+                assertThrows(com.zenika.thezaurus.exception.ThezaurusException.class, repository::findFilterOptions);
+        assertEquals(503, error.getStatus().getStatusCode());
+        Mockito.verify(collection, Mockito.times(2)).get();
+    }
+
+    @Test
+    void slowOptionsReadDoesNotBlockSearchOrInvalidationAndDiscardsObsoleteOptions() throws Exception {
+        var optionsQuery = Mockito.mock(Query.class);
+        var firstRead = SettableApiFuture.<QuerySnapshot>create();
+        var started = new CountDownLatch(1);
+        var obsoleteSnapshot = Mockito.mock(QuerySnapshot.class);
+        var obsoleteDocument = Mockito.mock(QueryDocumentSnapshot.class);
+        var obsoleteTalk = Mockito.mock(Talk.class);
+        Mockito.when(obsoleteTalk.id()).thenReturn("old");
+        Mockito.when(obsoleteTalk.format()).thenReturn("obsolete");
+        Mockito.when(obsoleteDocument.toObject(Talk.class)).thenReturn(obsoleteTalk);
+        Mockito.when(obsoleteSnapshot.getDocuments()).thenReturn(List.of(obsoleteDocument));
+        Mockito.when(snapshot.getDocuments()).thenReturn(List.of());
+        Mockito.when(collection.whereEqualTo("office", "paris")).thenReturn(optionsQuery);
+        Mockito.when(optionsQuery.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
+        Mockito.when(collection.get())
+                .thenAnswer(ignored -> {
+                    started.countDown();
+                    return firstRead;
+                })
+                .thenReturn(ApiFutures.immediateFuture(snapshot));
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                var loading = executor.submit(repository::findFilterOptions);
+                assertTrue(started.await(5, TimeUnit.SECONDS));
+                var concurrent = executor.submit(repository::findFilterOptions);
+                var search = executor.submit(
+                        () -> repository.findPaged(new TalkSearchQuery(0, 10, null, null, "", "paris")));
+                assertEquals(0, search.get(2, TimeUnit.SECONDS).total());
+                executor.submit(() -> repository.invalidateFilterOptions()).get(2, TimeUnit.SECONDS);
+                firstRead.set(obsoleteSnapshot);
+                assertEquals(List.of(), loading.get(5, TimeUnit.SECONDS).formats());
+                assertEquals(List.of(), concurrent.get(5, TimeUnit.SECONDS).formats());
+                assertEquals(List.of(), repository.findFilterOptions().formats());
+                Mockito.verify(collection, Mockito.times(2)).get();
+            } finally {
+                firstRead.set(obsoleteSnapshot);
+            }
+        }
+    }
+
+    @Test
+    void searchesAllRecordsBeforePaginationAndCombinesOfficeAndSpeaker() throws Exception {
+        List<QueryDocumentSnapshot> documents = new ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            QueryDocumentSnapshot document = Mockito.mock(QueryDocumentSnapshot.class);
+            Talk talk = new Talk(
+                    "talk-" + i,
+                    "Un retour d’expérience",
+                    i == 24 ? "Sécurité Java" : "Autre sujet",
+                    List.of(com.zenika.thezaurus.model.User.builder()
+                            .name("Élodie Martin")
+                            .email("elodie@zenika.com")
+                            .build()),
+                    "paris",
+                    null,
+                    i == 24 ? TalkStatus.DONE : TalkStatus.PLANNED,
+                    null,
+                    "quickie",
+                    "2026-05-15",
+                    null,
+                    null,
+                    null,
+                    null,
+                    i == 24 ? 0 : null);
+            Mockito.when(document.toObject(Talk.class)).thenReturn(talk);
+            documents.add(document);
+        }
+        Mockito.when(snapshot.getDocuments()).thenReturn(documents);
+        // This fixture exercises the Java predicates even when Firestore returns extra candidates.
+        Mockito.when(collection.whereEqualTo("office", "paris")).thenReturn(collection);
+        Mockito.when(collection.whereEqualTo("office", "nantes")).thenReturn(collection);
+        Mockito.when(collection.whereIn("status", List.of("ACCEPTED", "DONE"))).thenReturn(collection);
+
+        var result =
+                repository.findPaged(new TalkSearchQuery(0, 10, null, "elodie@zenika.com", "securite elodie", "paris"));
+        assertEquals(1, result.total());
+        assertEquals("talk-24", result.items().getFirst().id());
+        var filters = List.of(
+                new TalkFilter("status", "oneOf", List.of("ACCEPTED", "DONE")),
+                new TalkFilter("date", "between", List.of("2026-05-01", "2026-05-15")),
+                new TalkFilter("audience", "equals", List.of("0")),
+                new TalkFilter("replay", "missing", List.of()));
+        var filtered =
+                repository.findPaged(new TalkSearchQuery(0, 10, null, null, null, null, new TalkFilterQuery(filters)));
+        assertEquals(1, filtered.total());
+        assertEquals("talk-24", filtered.items().getFirst().id());
+        var speaker =
+                new TalkFilterQuery(List.of(new TalkFilter("speakers", "oneOf", List.of("email:elodie@zenika.com"))));
+        assertEquals(
+                25,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, null, null, null, speaker))
+                        .total());
+        assertTrue(repository.findFilterOptions().speakers().stream()
+                .anyMatch(option -> "elodie@zenika.com".equals(option.email())));
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(
+                                0,
+                                10,
+                                null,
+                                null,
+                                null,
+                                null,
+                                new TalkFilterQuery(List.of(new TalkFilter("date", "before", List.of("2026-05-15"))))))
+                        .total());
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, null, "securite", "nantes"))
+                        .total());
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, "other@zenika.com", "securite", "paris"))
+                        .total());
+    }
+
+    @Test
+    void delegatesConferenceOutcomeAndKeepsLegacyVisibilityInJava() throws Exception {
+        var conferences = Mockito.mock(Query.class);
+        var statuses = Mockito.mock(Query.class);
+        Mockito.when(collection.whereIn("conference.id", List.of("devfest", "mixit")))
+                .thenReturn(conferences);
+        Mockito.when(conferences.whereIn("status", List.of("ACCEPTED", "DONE"))).thenReturn(statuses);
+        Mockito.when(statuses.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
+        Mockito.when(snapshot.getDocuments()).thenReturn(List.of());
+        var filters = new TalkFilterQuery(List.of(
+                new TalkFilter("conference", "oneOf", List.of("devfest", "mixit")),
+                new TalkFilter("conferenceStatus", "oneOf", List.of("ACCEPTED")),
+                new TalkFilter("visibility", "oneOf", List.of("PRIVATE"))));
+
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, null, null, null, filters))
+                        .total());
+        Mockito.verify(statuses).get();
+        Mockito.verifyNoMoreInteractions(statuses);
+    }
+
+    @Test
+    void delegatesAudienceWithBoundsThatIncludeLegacyFractionalNumbers() throws Exception {
+        var lower = Mockito.mock(Query.class);
+        var bounded = Mockito.mock(Query.class);
+        Mockito.when(collection.whereGreaterThan("audience", -1)).thenReturn(lower);
+        Mockito.when(lower.whereLessThan("audience", 1L)).thenReturn(bounded);
+        Mockito.when(bounded.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
+        Mockito.when(snapshot.getDocuments()).thenReturn(List.of());
+        var filters = new TalkFilterQuery(List.of(new TalkFilter("audience", "equals", List.of("0"))));
+
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, null, null, null, filters))
+                        .total());
+        Mockito.verify(bounded).get();
+        Mockito.verify(collection, Mockito.never()).get();
+    }
+
+    @Test
+    void delegatesExactChoicesAndIntersectsOfficeCriteria() throws Exception {
+        var office = Mockito.mock(Query.class);
+        var language = Mockito.mock(Query.class);
+        var format = Mockito.mock(Query.class);
+        Mockito.when(collection.whereEqualTo("office", "paris")).thenReturn(office);
+        Mockito.when(office.whereEqualTo("language", "fr")).thenReturn(language);
+        Mockito.when(language.whereIn("format", List.of("Atelier ", "quickie"))).thenReturn(format);
+        Mockito.when(format.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
+        Mockito.when(snapshot.getDocuments()).thenReturn(List.of());
+        var filters = new TalkFilterQuery(List.of(
+                new TalkFilter("office", "oneOf", List.of("paris", "nantes")),
+                new TalkFilter("format", "oneOf", List.of("Atelier ", "quickie", "quickie")),
+                new TalkFilter("language", "oneOf", List.of("fr"))));
+
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, null, "Java", "paris", filters))
+                        .total());
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, null, null, "lyon", filters))
+                        .total());
+        Mockito.verify(format).get();
+        Mockito.verify(collection, Mockito.never()).get();
+    }
+
+    @Test
+    void leavesAnOverBudgetCombinationAndMissingLanguageToJava() throws Exception {
+        var formats = java.util.stream.IntStream.range(0, 6)
+                .mapToObj(i -> "format" + i)
+                .toList();
+        var offices = java.util.stream.IntStream.range(0, 6)
+                .mapToObj(i -> "office" + i)
+                .toList();
+        var query = Mockito.mock(Query.class);
+        Mockito.when(collection.whereIn("format", formats)).thenReturn(query);
+        Mockito.when(query.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
+        var legacy = Mockito.mock(QueryDocumentSnapshot.class);
+        var excluded = Mockito.mock(QueryDocumentSnapshot.class);
+        var matchingTalk = Mockito.mock(Talk.class);
+        var excludedTalk = Mockito.mock(Talk.class);
+        Mockito.when(legacy.toObject(Talk.class)).thenReturn(matchingTalk);
+        Mockito.when(excluded.toObject(Talk.class)).thenReturn(excludedTalk);
+        Mockito.when(matchingTalk.id()).thenReturn("legacy");
+        Mockito.when(matchingTalk.format()).thenReturn("format0");
+        Mockito.when(matchingTalk.office()).thenReturn("office0");
+        Mockito.when(excludedTalk.id()).thenReturn("excluded");
+        Mockito.when(excludedTalk.format()).thenReturn("format0");
+        Mockito.when(excludedTalk.office()).thenReturn("other-office");
+        Mockito.when(snapshot.getDocuments()).thenReturn(List.of(legacy, excluded));
+        var filters = new TalkFilterQuery(List.of(
+                new TalkFilter("format", "oneOf", formats),
+                new TalkFilter("office", "oneOf", offices),
+                new TalkFilter("language", "missing", List.of())));
+
+        var result = repository.findPaged(new TalkSearchQuery(0, 1, TalkStatus.PLANNED, null, null, null, filters));
+        assertEquals(1, result.total());
+        assertEquals("legacy", result.items().getFirst().id());
+        Mockito.verify(query).get();
+        Mockito.verifyNoMoreInteractions(query);
+        Mockito.verify(collection, Mockito.never()).get();
+    }
+
+    @Test
+    void batchesConferenceNamesAndDoesNotEnrichAnEmptyPage() throws Exception {
+        var conferences = Mockito.mock(CollectionReference.class);
+        Mockito.when(repository.firestore.collection("conferences")).thenReturn(conferences);
+        List<QueryDocumentSnapshot> talks = new ArrayList<>();
+        List<DocumentSnapshot> names = new ArrayList<>();
+        for (String id : List.of("a", "b")) {
+            var talkDocument = Mockito.mock(QueryDocumentSnapshot.class);
+            Mockito.when(talkDocument.toObject(Talk.class))
+                    .thenReturn(
+                            new Talk(id, "Talk", "Résumé").withConference(new Conference(id, "Nom historique", null)));
+            talks.add(talkDocument);
+            var reference = Mockito.mock(DocumentReference.class);
+            Mockito.when(conferences.document(id)).thenReturn(reference);
+            var name = Mockito.mock(DocumentSnapshot.class);
+            Mockito.when(name.exists()).thenReturn(true);
+            Mockito.when(name.getId()).thenReturn(id);
+            Mockito.when(name.getString("name")).thenReturn("Conférence " + id);
+            names.add(name);
+        }
+        Mockito.when(snapshot.getDocuments()).thenReturn(talks);
+        Mockito.when(repository.firestore.getAll(Mockito.any(DocumentReference[].class), Mockito.any(FieldMask.class)))
+                .thenReturn(ApiFutures.immediateFuture(names));
+
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, null, "inexistant", null))
+                        .total());
+        assertEquals(
+                0,
+                repository
+                        .findPaged(new TalkSearchQuery(0, 10, null, null, "inexistant encore", null))
+                        .total());
+        Mockito.verify(repository.firestore, Mockito.times(2))
+                .getAll(Mockito.argThat(references -> references.length == 2), Mockito.any(FieldMask.class));
+        Mockito.verify(collection, Mockito.times(2)).get();
+        repository.findFilterOptions();
+        Mockito.verify(collection, Mockito.times(2)).get();
+        for (String id : List.of("a", "b")) {
+            Mockito.verify(conferences.document(id), Mockito.never()).get();
+        }
+    }
+
+    @Test
+    void matchesCurrentConferenceNameBeforePagination() throws Exception {
+        var conferences = Mockito.mock(CollectionReference.class);
+        var reference = Mockito.mock(DocumentReference.class);
+        var current = new Conference("edition", "DevFest Nantes", null);
+        var name = Mockito.mock(DocumentSnapshot.class);
+        Mockito.when(repository.firestore.collection("conferences")).thenReturn(conferences);
+        Mockito.when(conferences.document("edition")).thenReturn(reference);
+        Mockito.when(name.exists()).thenReturn(true);
+        Mockito.when(name.getId()).thenReturn("edition");
+        Mockito.when(name.getString("name")).thenReturn(current.name());
+        Mockito.when(name.toObject(Conference.class)).thenReturn(current);
+        Mockito.when(reference.get()).thenReturn(ApiFutures.immediateFuture(name));
+        Mockito.when(repository.firestore.getAll(Mockito.any(DocumentReference[].class), Mockito.any(FieldMask.class)))
+                .thenReturn(ApiFutures.immediateFuture(List.of(name)));
+        var first = Mockito.mock(QueryDocumentSnapshot.class);
+        var second = Mockito.mock(QueryDocumentSnapshot.class);
+        Mockito.when(first.toObject(Talk.class))
+                .thenReturn(new Talk("first", "Java", "Résumé")
+                        .withConference(new Conference("edition", "Ancien nom", null)));
+        Mockito.when(second.toObject(Talk.class))
+                .thenReturn(new Talk("second", "Java avancé", "Résumé")
+                        .withConference(new Conference("edition", null, null)));
+        Mockito.when(snapshot.getDocuments()).thenReturn(List.of(first, second));
+
+        var page = repository.findPaged(new TalkSearchQuery(0, 1, null, null, "java nantes", null));
+        assertEquals(2, page.total());
+        assertEquals(1, page.items().size());
+        assertEquals("DevFest Nantes", page.items().getFirst().conference().name());
+        Mockito.verify(repository.firestore)
+                .getAll(Mockito.argThat(refs -> refs.length == 1), Mockito.any(FieldMask.class));
+        Mockito.verify(reference).get();
+    }
 
     @Test
     void markingReminderSentOnlyUpdatesTheMarker() throws Exception {
@@ -209,15 +538,19 @@ public class TalkRepositoryTest {
         assertEquals(java.util.Map.of("id", "conf"), ((java.util.Map<?, ?>) payload.getValue()).get("conference"));
     }
 
-    @Test
-    public void migrationKeepsAnUnknownConferenceFreeAndPreservesTheSlackDate() throws Exception {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "a/b")
+    public void migrationKeepsAnUnresolvableConferenceFreeAndPreservesTheSlackDate(String id) throws Exception {
         QueryDocumentSnapshot legacy = Mockito.mock(QueryDocumentSnapshot.class);
         DocumentReference reference = Mockito.mock(DocumentReference.class);
         Mockito.when(legacy.getReference()).thenReturn(reference);
         Mockito.when(legacy.exists()).thenReturn(true);
-        Mockito.when(legacy.get("conference"))
-                .thenReturn(
-                        java.util.Map.of("name", "Community meetup", "date", java.util.Map.of("start", "2026-09-23")));
+        var embedded = new java.util.HashMap<String, Object>();
+        embedded.put("name", "Community meetup");
+        embedded.put("date", java.util.Map.of("start", "2026-09-23"));
+        if (id != null) embedded.put("id", id);
+        Mockito.when(legacy.get("conference")).thenReturn(embedded);
         Mockito.when(snapshot.getDocuments()).thenReturn(List.of(legacy));
         com.google.cloud.firestore.Transaction transaction = Mockito.mock(com.google.cloud.firestore.Transaction.class);
         Mockito.when(transaction.get(reference)).thenReturn(ApiFutures.immediateFuture(legacy));

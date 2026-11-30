@@ -2,6 +2,7 @@ import {
   apiFetch,
   type BackendPagedResultTalk,
   type BackendTalk,
+  type BackendTalkFilterOptions,
   type BackendTalkReviewResponse,
   type PagedResult,
   type PaginationParams,
@@ -46,6 +47,11 @@ const toPayload = (t: TalkData): BackendTalk => ({
 });
 
 export const talkApi = {
+  getFilterOptions: async (): Promise<BackendTalkFilterOptions> => {
+    const response = await apiFetch("/talks/filter-options");
+    if (!response.ok) throw new Error("Failed to fetch talk filter options");
+    return response.json();
+  },
   getTalk: async (id: string): Promise<TalkData> => {
     const res = await apiFetch(`/talks/${encodeURIComponent(id)}`);
     if (!res.ok) throw new Error("Failed to fetch detail");
@@ -56,7 +62,10 @@ export const talkApi = {
     if (params?.page !== undefined) searchParams.set("page", String(params.page));
     if (params?.pageSize !== undefined) searchParams.set("pageSize", String(params.pageSize));
     if (params?.status && params.status !== "All") searchParams.set("status", params.status);
+    if (params?.q) searchParams.set("q", params.q);
+    if (params?.office) searchParams.set("office", params.office);
     if (params?.personal) searchParams.set("personal", "true");
+    if (params?.filters?.length) searchParams.set("filters", JSON.stringify(params.filters));
     const qs = searchParams.toString();
     const res = await apiFetch(`/talks${qs ? `?${qs}` : ""}`);
     if (!res.ok) throw new Error("Failed to fetch talks");

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ConferenceTalkLinks } from "./ConferenceTalkLinks";
 
 import { useConferences } from "@/features/conferences/model";
 import {
@@ -190,15 +191,7 @@ export function ConferencesList() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2 items-center justify-between text-xs mt-2 text-text-muted">
-                  <span>
-                    {conference.submittedTalksAmount} talk
-                    {conference.submittedTalksAmount !== 1 ? "s" : ""} soumis
-                  </span>
-                  <span>
-                    {conference.acceptedTalksAmount ?? 0} talk
-                    {conference.acceptedTalksAmount !== 1 ? "s" : ""} accepté
-                    {conference.acceptedTalksAmount !== 1 ? "s" : ""}
-                  </span>
+                  <ConferenceTalkLinks conference={conference} />
                   {conference.cfpLink && conference.cfpStatus !== "None" && (
                     <>
                       <a

@@ -65,8 +65,11 @@ function setupTalksFetch(email: string | null = "alice@zenika.com") {
     const parsed = new URL(url, "http://localhost");
     const statusParam = parsed.searchParams.get("status");
     const personalParam = parsed.searchParams.get("personal");
+    const filters = JSON.parse(parsed.searchParams.get("filters") ?? "[]") as { field: string; values: string[] }[];
 
-    let filtered = sampleTalks;
+    let filtered = sampleTalks.filter(talk => filters.every(
+      filter => filter.field !== "status" || filter.values.includes(talk.status)
+    ));
     if (personalParam === "true") {
       if (!email) {
         filtered = [];
@@ -225,7 +228,7 @@ describe("Mes talks", () => {
     if (mobile) {
       expect(screen.getByRole("list", { name: "Talks" })).toBeInTheDocument();
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
-      expect(screen.getAllByText("Conférence")).toHaveLength(2);
+      expect(screen.getByRole("list", { name: "Talks" })).toHaveTextContent("Conférence");
     } else {
       expect(screen.getByRole("table")).toBeInTheDocument();
       expect(screen.queryByRole("list", { name: "Talks" })).not.toBeInTheDocument();
@@ -237,13 +240,35 @@ describe("Mes talks", () => {
     expect(await screen.findByText("Mon talk")).toBeInTheDocument();
     expect(screen.queryByText("Autre talk")).not.toBeInTheDocument();
 
-    const acceptedBtn = await screen.findByRole("button", { name: "Accepted" });
-    await user.click(acceptedBtn);
+    await user.click(await screen.findByRole("button", { name: /^Filtres/ }));
+    const requestsBeforeEditing = vi.mocked(globalThis.fetch).mock.calls.length;
+    expect(screen.queryByRole("button", { name: "Appliquer les filtres" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nouveau filtre" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Nouveau filtre" })).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Statut" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Champ" }));
+    await user.click(await screen.findByRole("option", { name: "Statut" }));
+    expect(screen.getByRole("group", { name: "Nouveau filtre" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retirer le filtre Statut" })).toBeVisible();
+    await user.click(screen.getByRole("combobox", { name: "Statut" }));
+    await user.click(await screen.findByRole("option", { name: "Accepté" }));
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("Mon talk")).toBeInTheDocument();
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(requestsBeforeEditing);
+
+    const apply = screen.getByRole("button", { name: "Appliquer les filtres" });
+    const panelToggle = screen.getByRole("button", { name: "Filtres" });
+    expect(panelToggle.nextElementSibling).toBe(apply);
+    expect(apply.nextElementSibling).toBe(screen.getByRole("button", { name: "Effacer les filtres" }));
+    await user.click(apply);
     await waitFor(() => expect(screen.queryByText("Mon talk")).not.toBeInTheDocument());
 
-    const resetBtn = await screen.findByRole("button", { name: "Réinitialiser" });
-    await user.click(resetBtn);
-    expect(await screen.findByText("Autre talk")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mes talks" })).toHaveAttribute("aria-pressed", "false");
+    const filtersToggle = await screen.findByRole("button", { name: "Filtres (1)" });
+    if (filtersToggle.getAttribute("aria-expanded") === "false") await user.click(filtersToggle);
+    expect(screen.queryByRole("button", { name: "Appliquer les filtres" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre Statut" }));
+    await user.click(screen.getByRole("button", { name: "Appliquer les filtres" }));
+    expect(await screen.findByText("Mon talk")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mes talks" })).toHaveAttribute("aria-pressed", "true");
   });
 });
