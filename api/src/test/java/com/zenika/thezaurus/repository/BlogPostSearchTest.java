@@ -49,7 +49,7 @@ class BlogPostSearchTest {
         when(snapshot.getDocuments()).thenReturn(documents);
 
         assertEquals(0, repository.findPaged(0, 10, null, null, "null", null).total());
-        var result = repository.findPaged(0, 10, null, "elodie@zenika.com", "elodie securite", "paris");
+        var result = repository.findPaged(0, 10, null, "elodie@zenika.com", "elodie securite", " PARIS ");
         assertEquals(1, result.total());
         assertEquals("post-24", result.items().getFirst().getId());
         assertEquals(
