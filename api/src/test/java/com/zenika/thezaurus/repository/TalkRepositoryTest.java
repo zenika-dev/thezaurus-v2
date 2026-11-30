@@ -18,6 +18,7 @@ import com.google.cloud.firestore.WriteResult;
 import com.zenika.thezaurus.model.Conference;
 import com.zenika.thezaurus.model.Talk;
 import com.zenika.thezaurus.model.TalkStatus;
+import jakarta.ws.rs.WebApplicationException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,25 @@ public class TalkRepositoryTest {
 
         Mockito.verify(document).update("feedbackReminderSent", true);
         Mockito.verify(document, Mockito.never()).set(Mockito.any(Talk.class));
+    }
+
+    @Test
+    void rejectsAnInvalidConferenceIdBeforeCreatingATalk() throws Exception {
+        var document = Mockito.mock(DocumentReference.class);
+        var transaction = Mockito.mock(Transaction.class);
+        var requested =
+                new Talk("talk-1", "Talk", "Description").withConference(new Conference("invalid/path", "Name", null));
+        Mockito.when(collection.document("talk-1")).thenReturn(document);
+        Mockito.when(repository.firestore.runTransaction(Mockito.any(Transaction.Function.class)))
+                .thenAnswer(invocation -> {
+                    Transaction.Function<?> callback = invocation.getArgument(0);
+                    return ApiFutures.immediateFuture(callback.updateCallback(transaction));
+                });
+
+        var failure = assertThrows(WebApplicationException.class, () -> repository.create(requested));
+
+        assertEquals(400, failure.getResponse().getStatus());
+        Mockito.verify(repository.firestore, Mockito.never()).collection("conferences");
     }
 
     @Test

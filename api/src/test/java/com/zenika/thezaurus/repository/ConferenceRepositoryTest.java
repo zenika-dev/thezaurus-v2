@@ -2,6 +2,7 @@ package com.zenika.thezaurus.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.api.core.ApiFutures;
@@ -9,11 +10,14 @@ import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.WriteBatch;
 import com.google.cloud.firestore.WriteResult;
 import com.zenika.thezaurus.model.Conference;
+import com.zenika.thezaurus.model.Talk;
+import jakarta.ws.rs.WebApplicationException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -134,6 +138,60 @@ public class ConferenceRepositoryTest {
         Mockito.when(collection.document("broken-id")).thenReturn(docRef);
 
         assertNull(repository.findById("broken-id"));
+    }
+
+    @Test
+    void findAllRecalculatesSeveralLegacyConferencesInOneQuery() throws Exception {
+        var legacy = new Conference("legacy", "Devoxx", null);
+        var empty = new Conference("empty", "Empty", null);
+        var current = new Conference("current", "Current", null);
+        var documents =
+                List.of(conferenceDocument(legacy, 1), conferenceDocument(current, 2), conferenceDocument(empty, 1));
+        Mockito.when(snapshot.getDocuments()).thenReturn(documents);
+        Query query = legacyTalksQuery(List.of("legacy", "empty"));
+        QuerySnapshot matches = Mockito.mock(QuerySnapshot.class);
+        QueryDocumentSnapshot talk = Mockito.mock(QueryDocumentSnapshot.class);
+        Mockito.when(talk.toObject(Talk.class)).thenReturn(new Talk("talk", "Title", "Description"));
+        Mockito.when(talk.get("status")).thenReturn("REJECTED");
+        Mockito.when(talk.getString("conference.id")).thenReturn("legacy");
+        Mockito.when(matches.getDocuments()).thenReturn(List.of(talk));
+        Mockito.when(query.get()).thenReturn(ApiFutures.immediateFuture(matches));
+
+        assertEquals(List.of(legacy, current, empty), repository.findAll());
+        assertEquals(1, legacy.getSubmittedTalksAmount());
+        assertEquals(1, legacy.getRejectedTalksAmount());
+        assertEquals(0, empty.getSubmittedTalksAmount());
+        Mockito.verify(query).get();
+    }
+
+    @Test
+    void findAllReturnsAnExplicitErrorWhenLegacyCountsCannotBeRead() {
+        var legacy = new Conference("legacy", "Devoxx", null);
+        var current = new Conference("current", "Current", null);
+        var documents = List.of(conferenceDocument(legacy, 1), conferenceDocument(current, 2));
+        Mockito.when(snapshot.getDocuments()).thenReturn(documents);
+        Query query = legacyTalksQuery(List.of("legacy"));
+        Mockito.when(query.get())
+                .thenReturn(ApiFutures.immediateFailedFuture(new IllegalStateException("Firestore unavailable")));
+
+        var failure = assertThrows(WebApplicationException.class, repository::findAll);
+        assertEquals(503, failure.getResponse().getStatus());
+    }
+
+    private QueryDocumentSnapshot conferenceDocument(Conference conference, long version) {
+        var document = Mockito.mock(QueryDocumentSnapshot.class);
+        Mockito.when(document.getId()).thenReturn(conference.getId());
+        Mockito.when(document.toObject(Conference.class)).thenReturn(conference);
+        Mockito.when(document.getLong(ConferenceCounters.VERSION_FIELD)).thenReturn(version);
+        return document;
+    }
+
+    private Query legacyTalksQuery(List<String> ids) {
+        var talks = Mockito.mock(CollectionReference.class);
+        var query = Mockito.mock(Query.class);
+        Mockito.when(repository.firestore.collection("talks")).thenReturn(talks);
+        Mockito.when(talks.whereIn("conference.id", ids)).thenReturn(query);
+        return query;
     }
 
     private QueryDocumentSnapshot documentOf(Object rawDate, DocumentReference reference) {

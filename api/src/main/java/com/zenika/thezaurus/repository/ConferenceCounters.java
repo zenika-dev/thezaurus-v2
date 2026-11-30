@@ -8,6 +8,8 @@ import com.google.cloud.firestore.Transaction;
 import com.zenika.thezaurus.model.Conference;
 import com.zenika.thezaurus.model.ConferenceTalkStatus;
 import com.zenika.thezaurus.model.Talk;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -119,6 +121,16 @@ final class ConferenceCounters {
     static Counts readLegacyCounts(CollectionReference talks, String id)
             throws ExecutionException, InterruptedException {
         return count(talks.whereEqualTo("conference.id", id).get().get());
+    }
+
+    static Map<String, Counts> readLegacyCounts(CollectionReference talks, List<String> ids)
+            throws ExecutionException, InterruptedException {
+        var countsByConference = new HashMap<String, Counts>();
+        var snapshot = talks.whereIn("conference.id", ids).get().get();
+        for (var talk : snapshot.getDocuments()) {
+            countsByConference.merge(talk.getString("conference.id"), storedContribution(talk), Counts::plus);
+        }
+        return countsByConference;
     }
 
     private static Counts count(QuerySnapshot snapshot) {
