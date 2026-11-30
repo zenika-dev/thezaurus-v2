@@ -21,6 +21,7 @@ import com.zenika.thezaurus.model.Visibility;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -48,6 +49,7 @@ public class TalkRepository {
     Optional<String> collectionPrefix;
 
     private static final int BATCH_SIZE = 500;
+    private static final int MAX_INDEXED_VALUE_BYTES = 1500;
 
     private String getCollectionName() {
         return FirestoreCollections.talks(collectionPrefix);
@@ -153,18 +155,34 @@ public class TalkRepository {
         return resolveConference(toTalkOrNull(document), new HashMap<>());
     }
 
+    static String linkedConferenceId(Talk talk) {
+        String id = talk.conference() == null ? null : talk.conference().getId();
+        return isConferenceDocumentId(id) ? id : null;
+    }
+
+    static boolean isConferenceDocumentId(String id) {
+        return id != null
+                && !id.isBlank()
+                && !id.contains("/")
+                && !id.equals(".")
+                && !id.equals("..")
+                && id.getBytes(StandardCharsets.UTF_8).length <= MAX_INDEXED_VALUE_BYTES;
+    }
+
+    private Conference readLinkedConference(DocumentSnapshot document) throws ExecutionException, InterruptedException {
+        return ConferenceRepository.readConference(document, () -> firestore.collection(getCollectionName()), logger);
+    }
+
     private Talk resolveConference(Talk talk, Map<String, Conference> cache)
             throws ExecutionException, InterruptedException {
-        if (talk == null
-                || talk.conference() == null
-                || talk.conference().getId() == null
-                || talk.conference().getId().isBlank()) return talk;
-        String id = talk.conference().getId();
+        if (talk == null) return null;
+        String id = linkedConferenceId(talk);
+        if (id == null) return talk;
         if (!cache.containsKey(id)) {
             String collection = FirestoreCollections.conferences(collectionPrefix);
             DocumentSnapshot document =
                     firestore.collection(collection).document(id).get().get();
-            cache.put(id, document.exists() ? document.toObject(Conference.class) : null);
+            cache.put(id, document.exists() ? readLinkedConference(document) : null);
         }
         Conference conference = cache.get(id);
         return talk.withConference(
@@ -282,21 +300,24 @@ public class TalkRepository {
             }
             Map<String, ConferenceCounters.Counts> deltas = new HashMap<>();
             if (oldId != null)
-                deltas.put(
-                        oldId,
-                        new ConferenceCounters.Counts(0, 0)
-                                .minus(ConferenceCounters.contribution(stored.get("status"))));
+                deltas.put(oldId, ConferenceCounters.ZERO.minus(ConferenceCounters.storedContribution(stored)));
             if (newId != null)
                 deltas.merge(newId, ConferenceCounters.contribution(talk.status()), ConferenceCounters.Counts::plus);
             List<ConferenceCounters.Update> updates = new ArrayList<>();
             for (var entry : conferenceDocuments.entrySet()) {
-                ConferenceCounters.applyDelta(
-                                transaction,
-                                entry.getValue(),
-                                firestore.collection(getCollectionName()),
-                                entry.getKey(),
-                                deltas.getOrDefault(entry.getKey(), new ConferenceCounters.Counts(0, 0)))
-                        .ifPresent(updates::add);
+                var prepared = ConferenceCounters.applyDelta(
+                        transaction,
+                        entry.getValue(),
+                        firestore.collection(getCollectionName()),
+                        entry.getKey(),
+                        deltas.getOrDefault(entry.getKey(), ConferenceCounters.ZERO));
+                if (prepared.isPresent()) {
+                    var update = prepared.get();
+                    updates.add(update);
+                    if (current != null && entry.getKey().equals(newId)) {
+                        update.counts().applyTo(current);
+                    }
+                }
             }
             @SuppressWarnings("unchecked")
             Map<String, Object> payload = new HashMap<>((Map<String, Object>) CustomClassMapper.serialize(talk));
@@ -337,8 +358,7 @@ public class TalkRepository {
                         conference,
                         firestore.collection(getCollectionName()),
                         conferenceId,
-                        new ConferenceCounters.Counts(0, 0)
-                                .minus(ConferenceCounters.contribution(stored.get("status"))));
+                        ConferenceCounters.ZERO.minus(ConferenceCounters.storedContribution(stored)));
             }
             update.ifPresent(value -> value.write(transaction));
             transaction.delete(reference);
@@ -361,7 +381,7 @@ public class TalkRepository {
                 Map<String, Object> updates = new HashMap<>();
                 Object reference = embedded.get("id");
                 Map<String, String> conference = null;
-                if (reference instanceof String id && !id.isBlank()) {
+                if (reference instanceof String id && isConferenceDocumentId(id)) {
                     DocumentSnapshot target = transaction
                             .get(firestore
                                     .collection(FirestoreCollections.conferences(collectionPrefix))
