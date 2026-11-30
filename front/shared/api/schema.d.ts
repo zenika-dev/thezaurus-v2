@@ -1334,9 +1334,11 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    office?: string;
                     page?: number;
                     pageSize?: number;
                     personal?: boolean;
+                    q?: string;
                     status?: components["schemas"]["BlogPostStatus"];
                 };
                 header?: never;

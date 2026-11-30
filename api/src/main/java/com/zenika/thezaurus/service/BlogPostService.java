@@ -31,10 +31,11 @@ public class BlogPostService {
         return repository.findAll();
     }
 
-    public PagedResult<BlogPost> findPaged(int page, int pageSize, BlogPostStatus status, boolean personal)
+    public PagedResult<BlogPost> findPaged(
+            int page, int pageSize, BlogPostStatus status, boolean personal, String searchQuery, String office)
             throws ExecutionException, InterruptedException {
         String currentEmail = personal ? getCurrentUserEmail() : null;
-        return repository.findPaged(page, pageSize, status, currentEmail);
+        return repository.findPaged(page, pageSize, status, currentEmail, searchQuery, office);
     }
 
     public BlogPost findById(String id) throws ExecutionException, InterruptedException {

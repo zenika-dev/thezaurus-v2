@@ -55,7 +55,8 @@ public class BlogPostRepository {
         return querySnapshot.getDocuments().stream().map(this::readPost).collect(Collectors.toList());
     }
 
-    public PagedResult<BlogPost> findPaged(int page, int pageSize, BlogPostStatus status, String writerEmail)
+    public PagedResult<BlogPost> findPaged(
+            int page, int pageSize, BlogPostStatus status, String writerEmail, String searchQuery, String office)
             throws ExecutionException, InterruptedException {
         Query query = firestore.collection(getCollectionName());
         if (status != null) {
@@ -69,6 +70,22 @@ public class BlogPostRepository {
                 matchingPosts.add(post);
             }
         }
+        var search = com.zenika.thezaurus.util.TextSearch.prepare(searchQuery);
+        matchingPosts.removeIf(post -> (office != null
+                        && !office.isBlank()
+                        && (post.getOffice() == null
+                                || !office.equals(post.getOffice().value())))
+                || (!search.isEmpty()
+                        && !search.matches(
+                                post.getTitle(),
+                                post.getTags() == null ? "" : String.join(" ", post.getTags()),
+                                post.getWriters() == null
+                                        ? ""
+                                        : post.getWriters().stream()
+                                                .filter(java.util.Objects::nonNull)
+                                                .map(user -> java.util.Objects.toString(user.name(), "") + " "
+                                                        + java.util.Objects.toString(user.email(), ""))
+                                                .collect(java.util.stream.Collectors.joining(" ")))));
         matchingPosts.sort(this::compareBlogPosts);
         return PagedResult.of(matchingPosts, page, pageSize);
     }

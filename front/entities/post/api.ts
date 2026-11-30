@@ -80,6 +80,8 @@ export const postApi = {
     if (params?.page !== undefined) searchParams.set("page", String(params.page));
     if (params?.pageSize !== undefined) searchParams.set("pageSize", String(params.pageSize));
     if (params?.status && params.status !== "All") searchParams.set("status", params.status);
+    if (params?.q) searchParams.set("q", params.q);
+    if (params?.office) searchParams.set("office", params.office);
     if (params?.personal) searchParams.set("personal", "true");
     const qs = searchParams.toString();
     const res = await apiFetch(`/blog-posts${qs ? `?${qs}` : ""}`);

@@ -870,6 +870,12 @@
     "/blog-posts" : {
       "get" : {
         "parameters" : [ {
+          "name" : "office",
+          "in" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
           "name" : "page",
           "in" : "query",
           "schema" : {
@@ -891,6 +897,13 @@
           "schema" : {
             "type" : "boolean",
             "default" : false
+          }
+        }, {
+          "name" : "q",
+          "in" : "query",
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 200
           }
         }, {
           "name" : "status",
