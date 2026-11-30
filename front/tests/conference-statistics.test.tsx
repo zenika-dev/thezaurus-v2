@@ -14,7 +14,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("charge les statistiques groupées en un seul appel", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json([
-    { id: "a", name: "Conférence", submittedTalksAmount: 4, acceptedTalksAmount: 2 },
+    { id: "name:Devoxx", name: "Conférence", submittedTalksAmount: 4, acceptedTalksAmount: 2, pendingTalksAmount: 1, rejectedTalksAmount: 1 },
     { id: "b", name: "Autre", submittedTalksAmount: 0, acceptedTalksAmount: 0 },
   ]));
   vi.stubGlobal("fetch", fetch);
@@ -24,9 +24,23 @@ it("charge les statistiques groupées en un seul appel", async () => {
   expect(conferences[0]).toMatchObject({ submittedTalksAmount: 4, acceptedTalksAmount: 2 });
   state.conferences = conferences;
   render(<QueryClientProvider client={new QueryClient()}><ConferencesList /></QueryClientProvider>);
-  expect(screen.getByText("4 talks soumis")).toBeInTheDocument();
-  expect(screen.getByText("2 talks acceptés")).toBeInTheDocument();
-  expect(screen.getByText("0 talks acceptés")).toBeInTheDocument();
+  for (const [label, statuses] of [
+    ["4 talks soumis — Conférence", ["SUBMITTED", "ACCEPTED", "REJECTED"]],
+    ["2 talks acceptés — Conférence", ["ACCEPTED"]],
+    ["1 talk en attente — Conférence", ["SUBMITTED"]],
+    ["1 talk refusé — Conférence", ["REJECTED"]],
+  ] as const) {
+    const link = screen.getByRole("link", { name: label });
+    const url = new URL(link.getAttribute("href")!, "http://localhost");
+    expect(url.pathname).toBe("/talks");
+    expect(JSON.parse(url.searchParams.get("filters")!)).toEqual([
+      { field: "conference", operator: "oneOf", values: ["id:name:Devoxx"] },
+      { field: "conferenceStatus", operator: "oneOf", values: statuses },
+    ]);
+  }
+  expect(screen.getByRole("link", { name: "0 talks acceptés — Autre" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "0 talks en attente — Autre" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "0 talks refusés — Autre" })).toBeVisible();
 });
 
 it("ne calcule pas les statistiques dans la sélection de conférence", async () => {

@@ -3,6 +3,7 @@ import type { PaginationParams } from "./pagination";
 export const queryKeys = {
   talks: {
     all: ["talks"] as const,
+    filterOptions: () => ["talks", "filter-options"] as const,
     lists: (params?: PaginationParams) => (params ? (["talks", "list", params] as const) : (["talks", "list"] as const)),
   },
   posts: {
