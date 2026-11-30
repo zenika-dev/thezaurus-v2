@@ -10,11 +10,15 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import org.apache.lucene.document.Document;
+import org.apache.lucene.document.Field;
+import org.apache.lucene.document.LongPoint;
+import org.apache.lucene.document.SortedDocValuesField;
+import org.apache.lucene.document.StringField;
+import org.apache.lucene.util.BytesRef;
 
 final class TalkSearchFields {
     private static final List<String> CHOICES =
@@ -24,26 +28,35 @@ final class TalkSearchFields {
     private static final HexFormat HEX = HexFormat.of();
     private static final int MAX_SORT_BYTES = 32766;
 
-    static Map<String, Object> document(TalkRepository.SearchDocument source) {
+    static final String ID = "id";
+    static final String ID_SORT = "idSort";
+    static final String DATE_SORT = "dateSort";
+    static final String TITLE_SORT = "titleSort";
+
+    static Document document(TalkRepository.SearchDocument source) {
         Talk talk = source.stored();
-        var fields = new LinkedHashMap<String, Object>();
-        fields.put("id", source.id());
-        fields.put("idSort", "x" + HEX.formatHex(source.id().getBytes(StandardCharsets.UTF_8)));
-        fields.put("titleSort", boundedSortKey(titleSort(talk.title())));
+        var document = new Document();
+        document.add(new StringField(ID, source.id(), Field.Store.YES));
+        addSortKey(document, ID_SORT, "x" + HEX.formatHex(source.id().getBytes(StandardCharsets.UTF_8)));
+        addSortKey(document, TITLE_SORT, boundedSortKey(titleSort(talk.title())));
         String date = talk.date();
-        fields.put(
-                "dateSort", boundedSortKey(date == null || date.isBlank() ? "0" : "1" + sortValueToken(date.trim())));
+        addSortKey(
+                document,
+                DATE_SORT,
+                boundedSortKey(date == null || date.isBlank() ? "0" : "1" + sortValueToken(date.trim())));
         Long epochDay = date(date);
-        fields.put("date", epochDay == null ? Long.MIN_VALUE : epochDay);
-        fields.put("audience", Objects.requireNonNullElse(talk.audience(), -1));
-        fields.put("office", exactValueToken(talk.office()));
-        fields.put("format", exactValueToken(talk.format()));
-        fields.put("language", exactValueToken(talk.language()));
-        fields.put(
+        document.add(new LongPoint("date", epochDay == null ? Long.MIN_VALUE : epochDay));
+        document.add(new LongPoint("audience", Objects.requireNonNullElse(talk.audience(), -1)));
+        addTerm(document, "office", exactValueToken(talk.office()));
+        addTerm(document, "format", exactValueToken(talk.format()));
+        addTerm(document, "language", exactValueToken(talk.language()));
+        addTerm(
+                document,
                 "status",
                 exactValueToken(Objects.requireNonNullElse(talk.status(), TalkStatus.PLANNED)
                         .name()));
-        fields.put(
+        addTerm(
+                document,
                 "visibility",
                 exactValueToken(Objects.requireNonNullElse(talk.visibility(), Visibility.PRIVATE)
                         .name()));
@@ -53,28 +66,48 @@ final class TalkSearchFields {
             if (hasText(conference.getId())) conferenceKey = "ID:" + conference.getId();
             else if (hasText(conference.getName())) conferenceKey = "NAME:" + conference.getName();
         }
-        fields.put("conference", exactValueToken(conferenceKey));
-        fields.put("conferenceStatus", exactValueToken(TalkFilter.conferenceStatus(talk)));
-        fields.put("datePresent", epochDay != null);
-        fields.put("audiencePresent", talk.audience() != null);
-        fields.put("languagePresent", hasText(talk.language()));
-        fields.put("notesPresent", hasText(talk.notes()));
-        fields.put("slidesPresent", hasText(talk.slides()));
-        fields.put("replayPresent", hasText(talk.replay()));
-        fields.put("titleGrams", fragments(talk.title()));
-        fields.put("descriptionGrams", fragments(talk.description()));
-        fields.put("notesGrams", fragments(talk.notes()));
-        fields.put("slidesGrams", fragments(talk.slides()));
-        fields.put("replayGrams", fragments(talk.replay()));
-        fields.put(
-                "globalGrams",
-                fragments(String.join(
+        addTerm(document, "conference", exactValueToken(conferenceKey));
+        addTerm(document, "conferenceStatus", exactValueToken(TalkFilter.conferenceStatus(talk)));
+        addPresence(document, "date", epochDay != null);
+        addPresence(document, "audience", talk.audience() != null);
+        addPresence(document, "language", hasText(talk.language()));
+        addPresence(document, "notes", hasText(talk.notes()));
+        addPresence(document, "slides", hasText(talk.slides()));
+        addPresence(document, "replay", hasText(talk.replay()));
+        indexFragments(document, "title", talk.title());
+        indexFragments(document, "description", talk.description());
+        indexFragments(document, "notes", talk.notes());
+        indexFragments(document, "slides", talk.slides());
+        indexFragments(document, "replay", talk.replay());
+        indexFragments(
+                document,
+                "global",
+                String.join(
                         " ",
                         Objects.toString(talk.title(), ""),
                         Objects.toString(talk.description(), ""),
                         TalkSearchText.speakers(talk),
-                        conferenceName(source))));
-        return fields;
+                        conferenceName(source)));
+        return document;
+    }
+
+    private static void addSortKey(Document document, String field, String value) {
+        document.add(new SortedDocValuesField(field, new BytesRef(value)));
+    }
+
+    private static void addTerm(Document document, String field, String value) {
+        document.add(new StringField(field, value, Field.Store.NO));
+    }
+
+    private static void addPresence(Document document, String field, boolean present) {
+        addTerm(document, field + "Present", Boolean.toString(present));
+    }
+
+    private static void indexFragments(Document document, String field, String value) {
+        String gramsField = field + "Grams";
+        for (String fragment : fragments(value)) {
+            addTerm(document, gramsField, fragment);
+        }
     }
 
     static boolean needsExactSort(Talk talk) {

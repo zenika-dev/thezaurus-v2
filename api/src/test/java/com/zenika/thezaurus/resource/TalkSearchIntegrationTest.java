@@ -391,11 +391,11 @@ class TalkSearchIntegrationTest {
             batch.set(talks.document("options-valid"), Map.of("title", "Talk valide", "office", "agence-valide"));
             batch.commit().get();
             awaitIndexedTotal("", originalCount + 1);
-            repository.invalidateConferenceSearch("options-test");
+            repository.delete("missing-talk");
             var cold = repository.findFilterOptions();
             assertEquals(false, cold.offices().contains("agence-invalide"));
             assertEquals(true, cold.offices().contains("agence-valide"));
-            repository.invalidateConferenceSearch("options-test");
+            repository.delete("missing-talk");
             repository.findPaged(new TalkSearchQuery(0, 10, null, null, "", null));
             assertEquals(cold, repository.findFilterOptions());
             awaitIndexedTotal("", originalCount + 1);

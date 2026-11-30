@@ -47,7 +47,7 @@ public class ConferenceService {
             return false;
         }
         repository.delete(id);
-        talks.invalidateConferenceSearch(id);
+        talks.invalidateRemovedConferenceSearch(id);
         return true;
     }
 }

@@ -103,7 +103,7 @@ public class ConferenceRepository {
         return conference;
     }
 
-    private static StoredConference readStoredConference(DocumentSnapshot document, Logger logger) {
+    static StoredConference readStoredConference(DocumentSnapshot document, Logger logger) {
         try {
             Conference conference = document.toObject(Conference.class);
             return conference == null ? null : new StoredConference(conference, ConferenceCounters.isLegacy(document));
@@ -113,7 +113,7 @@ public class ConferenceRepository {
         }
     }
 
-    private record StoredConference(Conference conference, boolean legacy) {}
+    record StoredConference(Conference conference, boolean legacy) {}
 
     public Conference create(Conference conference) throws ExecutionException, InterruptedException {
         if (conference.getId() == null || conference.getId().isEmpty()) {

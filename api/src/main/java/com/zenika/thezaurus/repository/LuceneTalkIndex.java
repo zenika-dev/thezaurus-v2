@@ -3,13 +3,9 @@ package com.zenika.thezaurus.repository;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.document.Document;
-import org.apache.lucene.document.Field;
 import org.apache.lucene.document.LongPoint;
-import org.apache.lucene.document.SortedDocValuesField;
-import org.apache.lucene.document.StringField;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.index.Term;
@@ -29,9 +25,9 @@ import org.apache.lucene.util.IOUtils;
 
 final class LuceneTalkIndex implements AutoCloseable {
     private static final Sort SORT = new Sort(
-            new SortField("dateSort", SortField.Type.STRING, true),
-            new SortField("titleSort", SortField.Type.STRING),
-            new SortField("idSort", SortField.Type.STRING));
+            new SortField(TalkSearchFields.DATE_SORT, SortField.Type.STRING, true),
+            new SortField(TalkSearchFields.TITLE_SORT, SortField.Type.STRING),
+            new SortField(TalkSearchFields.ID_SORT, SortField.Type.STRING));
 
     private ByteBuffersDirectory directory;
     private StandardAnalyzer analyzer;
@@ -46,33 +42,12 @@ final class LuceneTalkIndex implements AutoCloseable {
     }
 
     void delete(String id) throws IOException {
-        writer.deleteDocuments(new Term("id", id));
+        writer.deleteDocuments(new Term(TalkSearchFields.ID, id));
     }
 
-    void upsert(List<Map<String, Object>> batch) throws IOException {
-        for (var fields : batch) {
-            String id = (String) fields.get("id");
-            var document = new Document();
-            document.add(new StringField("id", id, Field.Store.YES));
-            for (var entry : fields.entrySet()) {
-                String name = entry.getKey();
-                Object value = entry.getValue();
-                if (name.equals("id")) {
-                    continue;
-                }
-                if (name.endsWith("Sort")) {
-                    document.add(new SortedDocValuesField(name, new BytesRef((String) value)));
-                } else if (value instanceof Number number) {
-                    document.add(new LongPoint(name, number.longValue()));
-                } else if (value instanceof List<?> values) {
-                    for (var term : values) {
-                        document.add(new StringField(name, (String) term, Field.Store.NO));
-                    }
-                } else {
-                    document.add(new StringField(name, value.toString(), Field.Store.NO));
-                }
-            }
-            writer.updateDocument(new Term("id", id), document);
+    void upsert(List<Document> batch) throws IOException {
+        for (Document document : batch) {
+            writer.updateDocument(new Term(TalkSearchFields.ID, document.get(TalkSearchFields.ID)), document);
         }
     }
 
@@ -101,7 +76,7 @@ final class LuceneTalkIndex implements AutoCloseable {
             var stored = searcher.storedFields();
             var ids = new ArrayList<String>(end - (int) offset);
             for (int i = (int) offset; i < hits.length; i++) {
-                ids.add(stored.document(hits[i].doc).get("id"));
+                ids.add(stored.document(hits[i].doc).get(TalkSearchFields.ID));
             }
             return new Hits(ids, total);
         } finally {
@@ -119,7 +94,7 @@ final class LuceneTalkIndex implements AutoCloseable {
             while (true) {
                 var hits = searcher.searchAfter(after, query, batchSize, SORT).scoreDocs;
                 for (var hit : hits) {
-                    visitor.visit(stored.document(hit.doc).get("id"));
+                    visitor.visit(stored.document(hit.doc).get(TalkSearchFields.ID));
                 }
                 if (hits.length < batchSize) {
                     break;

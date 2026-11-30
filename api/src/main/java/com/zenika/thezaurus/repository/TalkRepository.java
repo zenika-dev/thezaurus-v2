@@ -38,6 +38,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -112,26 +113,52 @@ public class TalkRepository {
     record SearchChange(String id, boolean conference) {}
 
     List<SearchDocument> searchDocuments() throws ExecutionException, InterruptedException {
-        return resolveSearchDocuments(
-                firestore.collection(getCollectionName()).get().get().getDocuments(), List.of());
+        return resolveSearchDocuments(readSearchTalks(
+                firestore.collection(getCollectionName()).get().get().getDocuments()));
     }
 
-    List<SearchDocument> searchDocuments(Set<String> ids, List<SearchDocument> retained)
+    List<SearchDocument> searchDocuments(
+            Set<String> changedTalks, Set<String> changedConferences, Map<String, SearchDocument> previous)
             throws ExecutionException, InterruptedException {
-        return resolveSearchDocuments(readDocuments(getCollectionName(), ids), retained);
+        var talks = readSearchTalks(readDocuments(getCollectionName(), changedTalks));
+        var affectedConferences = new HashSet<>(changedConferences);
+        for (String id : changedTalks) {
+            var before = previous.get(id);
+            if (before != null) {
+                affectedConferences.add(linkedConferenceId(before.stored()));
+            }
+            var after = talks.get(id);
+            if (after != null) {
+                affectedConferences.add(linkedConferenceId(after));
+            }
+        }
+        affectedConferences.remove(null);
+        // The talk event can arrive before the event for its conference counters.
+        // Refresh both conferences of a moved talk and all talks linked to either.
+        if (!affectedConferences.isEmpty()) {
+            previous.forEach((id, document) -> {
+                if (!changedTalks.contains(id) && affectedConferences.contains(linkedConferenceId(document.stored()))) {
+                    talks.put(id, document.stored());
+                }
+            });
+        }
+        return resolveSearchDocuments(talks);
     }
 
-    private List<SearchDocument> resolveSearchDocuments(
-            List<? extends DocumentSnapshot> documents, List<SearchDocument> retained)
-            throws ExecutionException, InterruptedException {
+    private Map<String, Talk> readSearchTalks(List<? extends DocumentSnapshot> documents) {
         var talks = new LinkedHashMap<String, Talk>();
-        retained.forEach(document -> talks.put(document.id(), document.stored()));
         for (var document : documents) {
             if (!document.exists()) continue;
             Talk talk = toTalkOrNull(document);
-            if (talk == null) continue;
-            talks.put(document.getId(), talk);
+            if (talk != null) {
+                talks.put(document.getId(), talk);
+            }
         }
+        return talks;
+    }
+
+    private List<SearchDocument> resolveSearchDocuments(Map<String, Talk> talks)
+            throws ExecutionException, InterruptedException {
         var conferenceIds = new LinkedHashSet<String>();
         for (Talk talk : talks.values()) {
             String id = linkedConferenceId(talk);
@@ -143,10 +170,10 @@ public class TalkRepository {
         for (var document : readDocuments(FirestoreCollections.conferences(collectionPrefix), conferenceIds)) {
             if (document.exists()) {
                 conferenceNames.put(document.getId(), readConferenceSearchName(document));
-                var conference = readLinkedConference(document);
-                if (conference != null) {
-                    conferences.put(document.getId(), conference);
-                    if (ConferenceCounters.isLegacy(document)) legacyConferenceIds.add(document.getId());
+                var stored = ConferenceRepository.readStoredConference(document, logger);
+                if (stored != null) {
+                    conferences.put(document.getId(), stored.conference());
+                    if (stored.legacy()) legacyConferenceIds.add(document.getId());
                 }
             }
         }
@@ -285,12 +312,25 @@ public class TalkRepository {
     }
 
     public void invalidateConferenceSearch(String id) {
-        invalidateFilterOptions(new SearchChange(id, true));
+        notifySearchChange(new SearchChange(id, true));
     }
 
-    private void invalidateFilterOptions(SearchChange change) {
+    public void invalidateRemovedConferenceSearch(String id) {
+        invalidateFilterOptions();
+        invalidateConferenceSearch(id);
+    }
+
+    private void invalidateTalkSearch(String id) {
+        invalidateFilterOptions();
+        notifySearchChange(new SearchChange(id, false));
+    }
+
+    private void notifySearchChange(SearchChange change) {
         searchChanges.accept(change);
         searchRevision.incrementAndGet();
+    }
+
+    void invalidateFilterOptions() {
         synchronized (optionsLock) {
             filterOptionsCache.invalidate(FILTER_OPTIONS_KEY);
             filterOptionsCacheGeneration++;
@@ -696,14 +736,14 @@ public class TalkRepository {
             talk = talk.withId(UUID.randomUUID().toString());
         }
         Talk saved = save(talk, null);
-        invalidateFilterOptions(new SearchChange(saved.id(), false));
+        invalidateTalkSearch(saved.id());
         return saved;
     }
 
     public Talk update(String id, Talk talk, java.util.function.Predicate<Talk> canEdit)
             throws ExecutionException, InterruptedException {
         Talk saved = save(talk.withId(id), canEdit);
-        invalidateFilterOptions(new SearchChange(id, false));
+        invalidateTalkSearch(id);
         return saved;
     }
 
@@ -828,7 +868,7 @@ public class TalkRepository {
             transaction.delete(reference);
             return null;
         });
-        invalidateFilterOptions(new SearchChange(id, false));
+        invalidateTalkSearch(id);
     }
 
     /** Réduit les copies embarquées, sans rapprochement par nom ni perte de la date Slack. */
