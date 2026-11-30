@@ -26,7 +26,9 @@ public class ConferenceService {
     }
 
     public Conference create(Conference conference) throws ExecutionException, InterruptedException {
-        return repository.create(conference);
+        Conference created = repository.create(conference);
+        talks.invalidateConferenceSearch(created.id());
+        return created;
     }
 
     public Conference update(String id, Conference conference) throws ExecutionException, InterruptedException {
@@ -34,7 +36,9 @@ public class ConferenceService {
         if (existing == null) {
             return null;
         }
-        return repository.update(id, conference);
+        Conference updated = repository.update(id, conference);
+        talks.invalidateConferenceSearch(id);
+        return updated;
     }
 
     public boolean delete(String id) throws ExecutionException, InterruptedException {
@@ -43,7 +47,7 @@ public class ConferenceService {
             return false;
         }
         repository.delete(id);
-        talks.invalidateFilterOptions();
+        talks.invalidateConferenceSearch(id);
         return true;
     }
 }
