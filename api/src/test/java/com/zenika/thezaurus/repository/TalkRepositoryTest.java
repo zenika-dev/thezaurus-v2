@@ -28,7 +28,9 @@ import jakarta.ws.rs.WebApplicationException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -43,9 +45,55 @@ import org.mockito.Mockito;
 public class TalkRepositoryTest {
 
     @Test
+    void talkMoveRefreshesBothConferenceProjectionsBeforeTheirEventsArrive() throws Exception {
+        var before = new Conference("before", "Avant", null);
+        var after = new Conference("after", "Après", null);
+        var original = new Talk("moved", "Talk déplacé", "Description").withConference(before);
+        var moved = original.withConference(after);
+        var oldPeer = new Talk("old-peer", "Talk avant", "Description").withConference(before);
+        var newPeer = new Talk("new-peer", "Talk après", "Description").withConference(after);
+        var previous = Map.of(
+                original.id(), new TalkRepository.SearchDocument(original.id(), original, original),
+                oldPeer.id(), new TalkRepository.SearchDocument(oldPeer.id(), oldPeer, oldPeer),
+                newPeer.id(), new TalkRepository.SearchDocument(newPeer.id(), newPeer, newPeer));
+
+        var conferenceCollection = Mockito.mock(CollectionReference.class);
+        Mockito.when(repository.firestore.collection("conferences")).thenReturn(conferenceCollection);
+        Mockito.when(collection.document(moved.id())).thenReturn(Mockito.mock(DocumentReference.class));
+        Mockito.when(conferenceCollection.document(Mockito.anyString()))
+                .thenReturn(Mockito.mock(DocumentReference.class));
+        var movedDocument = Mockito.mock(DocumentSnapshot.class);
+        Mockito.when(movedDocument.exists()).thenReturn(true);
+        Mockito.when(movedDocument.getId()).thenReturn(moved.id());
+        Mockito.when(movedDocument.toObject(Talk.class)).thenReturn(moved);
+        var oldConference = new Conference(before.id(), before.name(), null).withIdAndCounters(before.id(), 0, 1, 0, 0);
+        var newConference = new Conference(after.id(), after.name(), null).withIdAndCounters(after.id(), 0, 2, 0, 0);
+        var oldDocument = searchConferenceDocument(oldConference);
+        var newDocument = searchConferenceDocument(newConference);
+        Mockito.when(repository.firestore.getAll(Mockito.any(DocumentReference[].class)))
+                .thenReturn(ApiFutures.immediateFuture(List.of(movedDocument)))
+                .thenReturn(ApiFutures.immediateFuture(List.of(oldDocument, newDocument)));
+
+        var refreshed = repository.searchDocuments(Set.of(moved.id()), Set.of(), previous);
+        var counters = refreshed.stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        TalkRepository.SearchDocument::id,
+                        document -> document.resolved().conference().acceptedTalksAmount()));
+        assertEquals(Map.of(moved.id(), 2, oldPeer.id(), 1, newPeer.id(), 2), counters);
+    }
+
+    private DocumentSnapshot searchConferenceDocument(Conference conference) {
+        var document = Mockito.mock(DocumentSnapshot.class);
+        Mockito.when(document.exists()).thenReturn(true);
+        Mockito.when(document.getId()).thenReturn(conference.id());
+        Mockito.when(document.toObject(Conference.class)).thenReturn(conference);
+        return document;
+    }
+
+    @Test
     void boundsOptionsReloadsWhenEveryReadIsInvalidated() throws Exception {
         Mockito.when(collection.get()).thenAnswer(ignored -> {
-            repository.invalidateConferenceSearch("conference");
+            repository.invalidateFilterOptions();
             return ApiFutures.immediateFuture(snapshot);
         });
 
@@ -85,8 +133,7 @@ public class TalkRepositoryTest {
                 var search = executor.submit(
                         () -> repository.findPaged(new TalkSearchQuery(0, 10, null, null, "", "paris")));
                 assertEquals(0, search.get(2, TimeUnit.SECONDS).total());
-                executor.submit(() -> repository.invalidateConferenceSearch("conference"))
-                        .get(2, TimeUnit.SECONDS);
+                executor.submit(repository::invalidateFilterOptions).get(2, TimeUnit.SECONDS);
                 firstRead.set(obsoleteSnapshot);
                 assertEquals(List.of(), loading.get(5, TimeUnit.SECONDS).formats());
                 assertEquals(List.of(), concurrent.get(5, TimeUnit.SECONDS).formats());

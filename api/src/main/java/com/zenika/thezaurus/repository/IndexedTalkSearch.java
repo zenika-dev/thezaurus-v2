@@ -140,12 +140,6 @@ public class IndexedTalkSearch {
             PagedResult<Talk> result = plan.verify() || criteria.pageSize() <= 0 || current.exactSort()
                     ? verifyCandidates(current, plan.clauses(), criteria, text)
                     : indexedPage(current, plan.clauses(), Math.max(0, criteria.page()), criteria.pageSize());
-            // V1 writers can change the breakdown without writing the conference document.
-            // Read those pages from Firestore so all embedded counters are recalculated together.
-            for (Talk talk : result.items()) {
-                var source = current.documents().get(talk.id());
-                if (source == null || source.legacyConference()) return Optional.empty();
-            }
             return Optional.of(result);
         } catch (IOException | AlreadyClosedException failure) {
             if (rebuild.compareAndSet(false, true)) {
@@ -236,18 +230,19 @@ public class IndexedTalkSearch {
             }
             Snapshot previous = snapshot;
             boolean full = previous == null || reconcile || rebuild.get() || changes.isEmpty();
-            Set<String> ids = full ? Set.of() : affectedTalks(previous, changes.keySet());
+            var ids = new HashSet<String>();
             var documents =
                     full ? new HashMap<String, TalkRepository.SearchDocument>() : new HashMap<>(previous.documents());
-            ids.forEach(documents::remove);
             var refreshed = full ? repository.searchDocuments() : readDelta(previous, ids, changes.keySet());
+            ids.forEach(documents::remove);
             for (var document : refreshed) {
                 documents.put(document.id(), document);
+                ids.add(document.id());
             }
             if (stopped.get() || !target.equals(revision())) {
                 return;
             }
-            if (!publish(target, documents, full ? documents.keySet() : ids, full)) {
+            if (!publish(target, documents, ids, full)) {
                 return;
             }
             synchronized (listeners) {
@@ -271,35 +266,13 @@ public class IndexedTalkSearch {
     }
 
     private List<TalkRepository.SearchDocument> readDelta(
-            Snapshot previous, Set<String> affected, Set<TalkRepository.SearchChange> changes)
+            Snapshot previous, Set<String> changedTalks, Set<TalkRepository.SearchChange> changes)
             throws ExecutionException, InterruptedException {
-        var changedTalks = new HashSet<String>();
+        var changedConferences = new HashSet<String>();
         for (var change : changes) {
-            if (!change.conference()) {
-                changedTalks.add(change.id());
-            }
+            (change.conference() ? changedConferences : changedTalks).add(change.id());
         }
-        var retained = affected.stream()
-                .filter(id -> !changedTalks.contains(id))
-                .map(previous.documents()::get)
-                .toList();
-        return repository.searchDocuments(changedTalks, retained);
-    }
-
-    private Set<String> affectedTalks(Snapshot previous, Set<TalkRepository.SearchChange> changes) {
-        var ids = new HashSet<String>();
-        var conferenceIds = new HashSet<String>();
-        for (var change : changes) {
-            (change.conference() ? conferenceIds : ids).add(change.id());
-        }
-        if (!conferenceIds.isEmpty()) {
-            for (var document : previous.documents().values()) {
-                if (conferenceIds.contains(TalkRepository.linkedConferenceId(document.stored()))) {
-                    ids.add(document.id());
-                }
-            }
-        }
-        return ids;
+        return repository.searchDocuments(changedTalks, changedConferences, previous.documents());
     }
 
     private void queueChange(TalkRepository.SearchChange change) {
@@ -439,7 +412,6 @@ public class IndexedTalkSearch {
             if (stopped.get() || rebuild.get() || !target.equals(revision())) {
                 return false;
             }
-            boolean indexChanged = !removed.isEmpty();
             for (String id : removed) {
                 index.delete(id);
             }
@@ -447,19 +419,11 @@ public class IndexedTalkSearch {
                 if (stopped.get()) {
                     return false;
                 }
-                var batch = mutation.subList(i, Math.min(i + INDEX_BATCH_SIZE, mutation.size())).stream()
+                index.upsert(mutation.subList(i, Math.min(i + INDEX_BATCH_SIZE, mutation.size())).stream()
                         .map(TalkSearchFields::document)
-                        .filter(fields -> {
-                            var existing = previous.documents().get(fields.get("id"));
-                            return existing == null || !fields.equals(TalkSearchFields.document(existing));
-                        })
-                        .toList();
-                if (!batch.isEmpty()) {
-                    index.upsert(batch);
-                    indexChanged = true;
-                }
+                        .toList());
             }
-            if (indexChanged) index.publish();
+            if (!removed.isEmpty() || !mutation.isEmpty()) index.publish();
             snapshot = next;
             rebuild.set(false);
             return true;

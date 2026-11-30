@@ -325,15 +325,22 @@ class TalkSearchIntegrationTest {
             talks.document("h")
                     .update(Map.of("status", "SUBMITTED", "conference", Map.of("id", conferenceId)))
                     .get();
-            conference.update("conferenceStatisticsVersion", 1).get();
+            conference
+                    .update(Map.of(
+                            "submittedTalksAmount",
+                            2,
+                            "acceptedTalksAmount",
+                            0,
+                            "pendingTalksAmount",
+                            2,
+                            "rejectedTalksAmount",
+                            0))
+                    .get();
             var linked = List.of(new TalkFilter("conference", "oneOf", List.of("id:" + conferenceId)));
-            var criteria = new TalkSearchQuery(0, 10, null, null, "", null, new TalkFilterQuery(linked));
-            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-            while ((!search.isReady() || search.find(criteria).isPresent()) && System.nanoTime() < deadline) {
-                Thread.sleep(50);
-            }
-            org.junit.jupiter.api.Assertions.assertTrue(search.isReady());
-            org.junit.jupiter.api.Assertions.assertTrue(search.find(criteria).isEmpty());
+            awaitIndexedPage(
+                    "mise jour recherche",
+                    page -> page.total() == 2
+                            && page.items().getFirst().conference().pendingTalksAmount() == 2);
             var before = httpPage("", linked, 0, 10);
             assertEquals(2, before.path("total").asInt());
             for (var item : before.path("items")) {
@@ -341,9 +348,14 @@ class TalkSearchIntegrationTest {
                         2, item.path("conference").path("pendingTalksAmount").asInt());
             }
 
-            // V1 treats SUBMITTED and REJECTED equally and does not update the conference.
             talks.document("g").update("status", "REJECTED").get();
-            awaitIndexedTotal("bernet", 3);
+            conference
+                    .update(Map.of("pendingTalksAmount", 1, "rejectedTalksAmount", 1))
+                    .get();
+            awaitIndexedPage(
+                    "mise jour recherche",
+                    page -> page.total() == 2
+                            && page.items().getFirst().conference().rejectedTalksAmount() == 1);
             var after = httpPage("", linked, 0, 10);
             assertEquals(2, after.path("total").asInt());
             for (var item : after.path("items")) {
@@ -356,9 +368,6 @@ class TalkSearchIntegrationTest {
             assertEquals(1, httpPage("", pending, 0, 10).path("total").asInt());
             talks.document("h")
                     .update(Map.of("conference", FieldValue.delete(), "status", "PLANNED"))
-                    .get();
-            conference
-                    .update("conferenceStatisticsVersion", FieldValue.delete())
                     .get();
             conference.update("name", "Conférence renommée").get();
             assertEquals(
@@ -391,11 +400,11 @@ class TalkSearchIntegrationTest {
             batch.set(talks.document("options-valid"), Map.of("title", "Talk valide", "office", "agence-valide"));
             batch.commit().get();
             awaitIndexedTotal("", originalCount + 1);
-            repository.invalidateConferenceSearch("options-test");
+            repository.delete("missing-talk");
             var cold = repository.findFilterOptions();
             assertEquals(false, cold.offices().contains("agence-invalide"));
             assertEquals(true, cold.offices().contains("agence-valide"));
-            repository.invalidateConferenceSearch("options-test");
+            repository.delete("missing-talk");
             repository.findPaged(new TalkSearchQuery(0, 10, null, null, "", null));
             assertEquals(cold, repository.findFilterOptions());
             awaitIndexedTotal("", originalCount + 1);

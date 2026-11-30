@@ -62,7 +62,8 @@ class IndexedTalkSearchTest {
             return "Titre indexé";
         });
         var changed = new TalkRepository.SearchDocument("updated", updated, updated);
-        when(search.repository.searchDocuments(Set.of("updated"), List.of())).thenReturn(List.of(changed));
+        when(search.repository.searchDocuments(Set.of("updated"), Set.of(), Map.of()))
+                .thenReturn(List.of(changed));
 
         search.start(null);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -107,11 +108,12 @@ class IndexedTalkSearchTest {
         when(search.repository.searchDocuments()).thenReturn(List.of(previous));
         var readingPayload = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(search.repository.searchDocuments(Set.of(), List.of(previous))).thenAnswer(call -> {
-            readingPayload.countDown();
-            assertTrue(release.await(5, TimeUnit.SECONDS));
-            return List.of(previous);
-        });
+        when(search.repository.searchDocuments(Set.of(), Set.of("conference"), Map.of(talk.id(), previous)))
+                .thenAnswer(call -> {
+                    readingPayload.countDown();
+                    assertTrue(release.await(5, TimeUnit.SECONDS));
+                    return List.of(previous);
+                });
 
         search.start(null);
         try {
@@ -208,7 +210,7 @@ class IndexedTalkSearchTest {
             }
             assertTrue(search.isReady());
             listener.get().accept(new TalkRepository.SearchChange("updated", false));
-            verify(search.repository, timeout(5000)).searchDocuments(Set.of("updated"), List.of());
+            verify(search.repository, timeout(5000)).searchDocuments(Set.of("updated"), Set.of(), Map.of());
             verify(search.repository).searchDocuments();
         } finally {
             search.stop(null);
