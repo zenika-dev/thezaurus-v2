@@ -2,6 +2,7 @@ package com.zenika.thezaurus.service;
 
 import com.zenika.thezaurus.model.Conference;
 import com.zenika.thezaurus.repository.ConferenceRepository;
+import com.zenika.thezaurus.repository.TalkRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.List;
@@ -12,6 +13,9 @@ public class ConferenceService {
 
     @Inject
     ConferenceRepository repository;
+
+    @Inject
+    TalkRepository talks;
 
     public List<Conference> findAll() throws ExecutionException, InterruptedException {
         return repository.findAll();
@@ -39,6 +43,7 @@ public class ConferenceService {
             return false;
         }
         repository.delete(id);
+        talks.invalidateFilterOptions();
         return true;
     }
 }

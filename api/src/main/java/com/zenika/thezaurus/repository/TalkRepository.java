@@ -179,7 +179,7 @@ public class TalkRepository {
                         .map(Conference::name)));
     }
 
-    void invalidateFilterOptions() {
+    public void invalidateFilterOptions() {
         synchronized (optionsLock) {
             filterOptionsCache.invalidate(FILTER_OPTIONS_KEY);
             filterOptionsCacheGeneration++;
