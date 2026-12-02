@@ -105,12 +105,13 @@ jobs:
       # les tests unitaires et le build Quarkus (quarkus:build).
       - name: Démarrer l’émulateur Firestore
         run: |
-          docker run --detach --rm --name thezaurus-ci-firestore \
+          docker run --detach --name thezaurus-ci-firestore \
             --publish 127.0.0.1:9000:9000 \
             --volume "$GITHUB_WORKSPACE/firebase.json:/home/node/firebase.json:ro" \
             --volume "$GITHUB_WORKSPACE/firestore.indexes.json:/home/node/firestore.indexes.json:ro" \
             andreysenov/firebase-tools:15.30.2 firebase emulators:start --only firestore --project local-dev
-          if ! curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 --max-time 3 \
+          # Docker can reset connections before Firestore starts listening.
+          if ! curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 --max-time 3 \
             'http://127.0.0.1:9000/v1/projects/local-dev/databases/(default)/documents/talks?pageSize=1'; then
             docker logs thezaurus-ci-firestore
             exit 1
