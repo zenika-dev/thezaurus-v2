@@ -264,7 +264,7 @@ jobs:
             LABEL=$(gcloud run revisions describe "$candidate" --region "$GCP_REGION" \
               --project "$GCP_PROJECT_ID" --format=json | jq -r '.metadata.labels["thezaurus-conference-counters"] // ""')
             if [[ "$LABEL" != v2 ]]; then
-              echo "::error::La révision $candidate peut encore écrire en V1. Suivre la procédure de transition dans docs/ConferenceStatistics.md avant un déploiement V2."
+              echo "::error::La révision $candidate peut encore écrire en V1. Pour la première bascule V2, suspendre les entrées en écriture (y compris les URL de tag, les tâches planifiées et les imports directs), attendre la fin des écritures V1, puis déployer manuellement la première révision avec le label thezaurus-conference-counters=v2. Attendre la fin de la migration avant de rétablir les écritures."
               exit 1
             fi
           done <<< "$ROUTABLE"
