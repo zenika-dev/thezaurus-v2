@@ -10,7 +10,6 @@ import { TalkAssistantDialog } from "./TalkAssistantDialog";
 import { TalkFormDialog } from "./TalkFormDialog";
 import { TalkReadOnlyDialog } from "./TalkReadOnlyDialog";
 import { TalkVisualButton } from "./TalkVisualButton";
-import { mayEditTalk } from "../model/mayEditTalk";
 
 interface TalkDetailsDialogProps {
   talk: TalkData | null;
@@ -52,8 +51,10 @@ function TalkEditor({ talk, onClose, onUpdate, onDelete }: Omit<TalkDetailsDialo
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<BackendTalkReviewResponse | null>(null);
   const roles = session?.user?.roles ?? [];
-  const editable = mayEditTalk(saved, session?.user?.email, roles) && mayEditTalk(talk, session?.user?.email, roles);
-  const losesAccess = editable && !mayEditTalk(draft, session?.user?.email, roles);
+  const editable = saved.canEdit === true && talk.canEdit === true;
+  const email = session?.user?.email?.trim().toLowerCase();
+  const losesAccess = editable && roles.includes("CONSULTANT") && !roles.includes("ADMIN") && !roles.includes("DT")
+    && !!email && !draft.speakers.some(speaker => speaker.email?.trim().toLowerCase() === email);
   const disabled = !editable || pending;
   const change = <K extends keyof TalkData>(field: K, value: TalkData[K]) => {
     if (disabled) return;
@@ -78,7 +79,7 @@ function TalkEditor({ talk, onClose, onUpdate, onDelete }: Omit<TalkDetailsDialo
     try {
       const updated = await onUpdate(payload);
       setSaved(updated); setDraft(updated);
-      setSuccess(losesAccess ? "Modifications enregistrées. Vous ne faites plus partie des speakers : ce talk est maintenant en lecture seule." : "Modifications enregistrées.");
+      setSuccess(updated.canEdit ? "Modifications enregistrées." : "Modifications enregistrées. Ce talk est maintenant en lecture seule.");
       onClose();
     } catch { setError("Enregistrement impossible. Vos modifications sont conservées ; vous pouvez réessayer."); }
     finally { setPending(false); }

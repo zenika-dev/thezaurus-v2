@@ -13,6 +13,7 @@ import com.zenika.thezaurus.model.TalkFilter;
 import com.zenika.thezaurus.model.TalkFilterOptions;
 import com.zenika.thezaurus.model.TalkFilterQuery;
 import com.zenika.thezaurus.model.TalkFormat;
+import com.zenika.thezaurus.model.TalkResponse;
 import com.zenika.thezaurus.model.TalkReviewRequest;
 import com.zenika.thezaurus.model.TalkReviewResponse;
 import com.zenika.thezaurus.model.TalkSearchQuery;
@@ -109,7 +110,7 @@ public class TalkResource {
             responseCode = "503",
             description = "La liste des talks est temporairement indisponible",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public PagedResult<Talk> list(
+    public PagedResult<TalkResponse> list(
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("pageSize") @DefaultValue("10") int pageSize,
             @QueryParam("status") TalkStatus status,
@@ -131,8 +132,14 @@ public class TalkResource {
                     String filters) {
         var filterQuery = parseFilters(filters, searchQuery);
         try {
-            return service.findPaged(
+            PagedResult<Talk> result = service.findPaged(
                     new TalkSearchQuery(page, pageSize, status, null, searchQuery, office, filterQuery), personal);
+            return new PagedResult<>(
+                    result.items().stream().map(this::response).toList(),
+                    result.total(),
+                    result.page(),
+                    result.pageSize(),
+                    result.totalPages());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             LOG.warn("Chargement de la liste des talks interrompu", e);
@@ -194,30 +201,29 @@ public class TalkResource {
 
     @GET
     @Path("/{id}")
-    public RestResponse<Talk> get(@PathParam("id") String id) throws ExecutionException, InterruptedException {
+    public RestResponse<TalkResponse> get(@PathParam("id") String id) throws ExecutionException, InterruptedException {
         Talk talk = service.findById(id);
         if (talk == null) {
             return RestResponse.notFound();
         }
-        return RestResponse.ok(talk);
+        return RestResponse.ok(response(talk));
     }
 
     @POST
-    public RestResponse<Talk> create(Talk talk) throws ExecutionException, InterruptedException {
+    public RestResponse<TalkResponse> create(Talk talk) throws ExecutionException, InterruptedException {
         Talk created = service.create(talk);
-        return RestResponse.status(RestResponse.Status.CREATED, created);
+        return RestResponse.status(RestResponse.Status.CREATED, response(created));
     }
 
     @PUT
     @Path("/{id}")
-    public RestResponse<Talk> update(@PathParam("id") String id, @Valid Talk talk)
+    public RestResponse<TalkResponse> update(@PathParam("id") String id, @Valid Talk talk)
             throws ExecutionException, InterruptedException {
         Talk existing = service.findById(id);
         if (existing == null) {
             return RestResponse.notFound();
         }
-        boolean privileged = identity.hasRole(Role.Names.ADMIN) || identity.hasRole(Role.Names.DT);
-        if (!existing.canBeEditedBy(identity.getPrincipal().getName(), privileged)) {
+        if (!TalkService.canEdit(existing, identity)) {
             return RestResponse.status(RestResponse.Status.FORBIDDEN);
         }
         if (talk == null
@@ -229,7 +235,11 @@ public class TalkResource {
         if (updated == null) {
             return RestResponse.notFound();
         }
-        return RestResponse.ok(updated);
+        return RestResponse.ok(response(updated));
+    }
+
+    private TalkResponse response(Talk talk) {
+        return new TalkResponse(talk, TalkService.canEdit(talk, identity));
     }
 
     @DELETE

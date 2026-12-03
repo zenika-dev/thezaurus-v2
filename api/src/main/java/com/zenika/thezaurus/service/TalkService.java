@@ -13,6 +13,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Predicate;
 
 @ApplicationScoped
 public class TalkService {
@@ -36,7 +37,7 @@ public class TalkService {
 
     public PagedResult<Talk> findPaged(TalkSearchQuery request, boolean personal)
             throws ExecutionException, InterruptedException {
-        var criteria = request.withSpeakerEmail(personal ? getCurrentUserEmail() : null);
+        var criteria = request.withSpeakerEmail(personal ? getCurrentUserEmail(identity) : null);
         var indexed = search.find(criteria);
         return indexed.isPresent() ? indexed.get() : repository.findPaged(criteria);
     }
@@ -59,9 +60,7 @@ public class TalkService {
         if (existing == null) {
             return null;
         }
-        String email = getCurrentUserEmail();
-        boolean privileged = isPrivilegedUser();
-        return repository.update(id, talk, stored -> stored.canBeEditedBy(email, privileged));
+        return repository.update(id, talk, editPermission(identity));
     }
 
     public boolean delete(String id) throws ExecutionException, InterruptedException {
@@ -73,7 +72,7 @@ public class TalkService {
         return true;
     }
 
-    private String getCurrentUserEmail() {
+    private static String getCurrentUserEmail(SecurityIdentity identity) {
         if (identity == null || identity.getPrincipal() == null) {
             return null;
         }
@@ -81,7 +80,16 @@ public class TalkService {
         return (name == null || name.isBlank()) ? null : name.trim();
     }
 
-    private boolean isPrivilegedUser() {
-        return identity != null && (identity.hasRole(Role.Names.ADMIN) || identity.hasRole(Role.Names.DT));
+    public static boolean canEdit(Talk talk, SecurityIdentity identity) {
+        return editPermission(identity).test(talk);
+    }
+
+    private static Predicate<Talk> editPermission(SecurityIdentity identity) {
+        if (identity == null) {
+            return talk -> false;
+        }
+        boolean privileged = identity.hasRole(Role.Names.ADMIN) || identity.hasRole(Role.Names.DT);
+        String email = identity.hasRole(Role.Names.CONSULTANT) ? getCurrentUserEmail(identity) : null;
+        return talk -> talk.canBeEditedBy(email, privileged);
     }
 }

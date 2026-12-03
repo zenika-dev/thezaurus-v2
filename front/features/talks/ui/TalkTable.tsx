@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useSession } from "next-auth/react";
 
 import { useDetailUrl } from "@/shared/lib/useDetailUrl";
 import { DetailUrlFeedback } from "@/shared/ui/DetailUrlFeedback";
@@ -28,7 +27,6 @@ import { usePaginationUrlParams } from "@/shared/lib";
 import { StatusTag, VisibilityTag } from "./TalkTags";
 import { TalkVisualButton } from "./TalkVisualButton";
 import { TalkFilters } from "./TalkFilters";
-import { mayEditTalk } from "../model/mayEditTalk";
 
 const TalkDetailsDialog = dynamic(
   () => import("./TalkDetailsDialog").then((m) => ({ default: m.TalkDetailsDialog })),
@@ -36,7 +34,6 @@ const TalkDetailsDialog = dynamic(
 );
 
 export function TalkTable() {
-  const { data: session } = useSession();
   const [editingTalkId, setEditingTalkId] = useState<string | null>(null);
   const mobile = useMediaQuery("(max-width: 767px)");
   const {
@@ -66,7 +63,7 @@ export function TalkTable() {
     setEditingTalkId(null);
     if (detail.selectedId) detail.close();
   };
-  const editButton = (talk: TalkData) => mayEditTalk(talk, session?.user?.email, session?.user?.roles) && (
+  const editButton = (talk: TalkData) => talk.canEdit && (
     <Tooltip title="Modifier le talk" describeChild>
       <IconButton type="button" aria-label={`Modifier le talk : ${talk.title}`}
         size={mobile ? "medium" : "small"} onClick={() => setEditingTalkId(talk.id)}>

@@ -96,12 +96,14 @@ public class TalkResourceTest {
             stored.set(invocation.getArgument(1));
             return stored.get();
         });
+        given().get("/talks/1").then().statusCode(200).body("canEdit", is(true));
         given().contentType(ContentType.JSON)
                 .body(completeTalk("replacement@zenika.com"))
                 .when()
                 .put("/talks/1")
                 .then()
-                .statusCode(200);
+                .statusCode(200)
+                .body("canEdit", is(false));
         given().contentType(ContentType.JSON)
                 .body(completeTalk("dev@zenika.com"))
                 .when()
@@ -124,7 +126,8 @@ public class TalkResourceTest {
                 .when()
                 .put("/talks/1")
                 .then()
-                .statusCode(200);
+                .statusCode(200)
+                .body("canEdit", is(true));
     }
 
     @Test
@@ -204,7 +207,8 @@ public class TalkResourceTest {
                 .body("total", is(1))
                 .body("items.size()", is(1))
                 .body("items[0].id", is("1"))
-                .body("items[0].title", is("Titre"));
+                .body("items[0].title", is("Titre"))
+                .body("items[0].canEdit", is(false));
     }
 
     @Test

@@ -25,6 +25,8 @@ export interface TalkData {
   slides?: string;
   replay?: string;
   audience?: number | null;
+  /** Droit de modification renvoyé par l'API pour l'utilisateur courant. */
+  canEdit?: boolean;
 }
 
 export type TalkReviewRequest = Required<BackendTalkReviewRequest>;
