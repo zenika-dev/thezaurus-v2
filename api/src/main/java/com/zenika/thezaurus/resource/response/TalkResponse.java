@@ -1,5 +1,11 @@
-package com.zenika.thezaurus.model;
+package com.zenika.thezaurus.resource.response;
 
+import com.zenika.thezaurus.model.Conference;
+import com.zenika.thezaurus.model.Talk;
+import com.zenika.thezaurus.model.TalkFormat;
+import com.zenika.thezaurus.model.TalkStatus;
+import com.zenika.thezaurus.model.User;
+import com.zenika.thezaurus.model.Visibility;
 import java.util.List;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
