@@ -1,5 +1,5 @@
 import { statusTones } from "@/shared/lib/status-tones";
-import { TalkFormat, TalkStatus, Visibility } from "@/shared/api";
+import { TalkStatus, Visibility } from "@/shared/api";
 export { agencyLabels } from "@/shared/lib/offices";
 import type {
   BackendConference,
@@ -56,10 +56,6 @@ export const visibilityLabels: Record<Visibility, string> = {
   PRIVATE: "Interne",
   PUBLIC:  "Externe",
 };
-
-export const formatLabels: Record<string, string> = Object.fromEntries(
-  TalkFormat.map(format => [format, format === "conference" ? "Conférence" : format.charAt(0).toUpperCase() + format.slice(1)]),
-);
 
 export const legacyFormatLabels: Record<string, string> = {
   video: "Vidéo", training: "Formation", public: "Public", other: "Autre",

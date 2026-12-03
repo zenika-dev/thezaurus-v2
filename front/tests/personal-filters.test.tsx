@@ -68,6 +68,7 @@ function setupPostsFetch(email: string | null = "alice@zenika.com", failDelete =
 function setupTalksFetch(email: string | null = "alice@zenika.com") {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const parsed = new URL(url, "http://localhost");
+    if (parsed.pathname.endsWith("/talk-formats")) return Response.json([]);
     const statusParam = parsed.searchParams.get("status");
     const personalParam = parsed.searchParams.get("personal");
     const filters = JSON.parse(parsed.searchParams.get("filters") ?? "[]") as { field: string; values: string[] }[];

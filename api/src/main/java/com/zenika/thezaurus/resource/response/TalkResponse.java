@@ -2,7 +2,6 @@ package com.zenika.thezaurus.resource.response;
 
 import com.zenika.thezaurus.model.Conference;
 import com.zenika.thezaurus.model.Talk;
-import com.zenika.thezaurus.model.TalkFormat;
 import com.zenika.thezaurus.model.TalkStatus;
 import com.zenika.thezaurus.model.User;
 import com.zenika.thezaurus.model.Visibility;
@@ -19,7 +18,7 @@ public record TalkResponse(
         Conference conference,
         TalkStatus status,
         Visibility visibility,
-        @Schema(anyOf = {TalkFormat.class, String.class}) String format,
+        String format,
         String date,
         String language,
         String notes,

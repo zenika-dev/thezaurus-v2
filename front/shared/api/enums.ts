@@ -33,8 +33,8 @@ export type Office = (typeof Office)[number];
 export const Role = Object.assign(["ADMIN", "DT", "CONSULTANT"] as const, { "ADMIN": "ADMIN", "DT": "DT", "CONSULTANT": "CONSULTANT" } as const);
 export type Role = (typeof Role)[number];
 
-export const TalkFormat = Object.assign(["quicky", "conference", "workshop"] as const, { "quicky": "quicky", "conference": "conference", "workshop": "workshop" } as const);
-export type TalkFormat = (typeof TalkFormat)[number];
+export const Scope = Object.assign(["DEFAULT", "CONFERENCE_ONLY"] as const, { "DEFAULT": "DEFAULT", "CONFERENCE_ONLY": "CONFERENCE_ONLY" } as const);
+export type Scope = (typeof Scope)[number];
 
 export const TalkStatus = Object.assign(["DRAFT", "PLANNED", "SUBMITTED", "ACCEPTED", "REJECTED", "DONE"] as const, { "DRAFT": "DRAFT", "PLANNED": "PLANNED", "SUBMITTED": "SUBMITTED", "ACCEPTED": "ACCEPTED", "REJECTED": "REJECTED", "DONE": "DONE" } as const);
 export type TalkStatus = (typeof TalkStatus)[number];

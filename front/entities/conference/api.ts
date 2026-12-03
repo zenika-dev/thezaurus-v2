@@ -39,6 +39,7 @@ export const mapBackendToFrontend = (c: BackendConference): ConferenceData => ({
   acceptedTalksAmount: c.acceptedTalksAmount ?? 0,
   pendingTalksAmount: c.pendingTalksAmount ?? 0,
   rejectedTalksAmount: c.rejectedTalksAmount ?? 0,
+  acceptedFormatIds: c.acceptedFormatIds,
   cfpOpeningDate: c.cfpOpeningDate,
   cfpClosingDate: c.cfpClosingDate,
   type: c.type ?? "Hors scope",

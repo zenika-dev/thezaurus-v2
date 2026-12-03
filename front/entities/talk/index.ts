@@ -10,7 +10,6 @@ export type { TalkFormData, SpeakerFormData } from "./schema";
 export {
   agencyLabels,
   visibilityLabels,
-  formatLabels,
   languageLabels,
   talkStatusConfig,
 } from "./model";

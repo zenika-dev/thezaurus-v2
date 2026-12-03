@@ -37,6 +37,7 @@ export interface ConferenceData {
   acceptedTalksAmount?: number;
   pendingTalksAmount?: number;
   rejectedTalksAmount?: number;
+  acceptedFormatIds?: string[];
   type: ConferenceType;
   reach: ConferenceReach;
 }

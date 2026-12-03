@@ -40,6 +40,9 @@ class TransactionalConferenceCountersTest {
         repository = new TalkRepository();
         repository.firestore = firestore;
         repository.collectionPrefix = Optional.of("test");
+        repository.formats = mock(TalkFormatRepository.class);
+        when(repository.formats.read(any()))
+                .thenReturn(List.of(new TalkFormat("quicky", "Quicky (15 minutes)", TalkFormat.Scope.DEFAULT, false)));
         conferenceRepository = new ConferenceRepository();
         conferenceRepository.firestore = firestore;
         conferenceRepository.collectionPrefix = Optional.of("test");
@@ -210,6 +213,7 @@ class TransactionalConferenceCountersTest {
     Talk talk(String conference, TalkStatus status) {
         return new Talk("Talk", "Description", List.of(), "Nantes", status, Visibility.PUBLIC)
                 .withId("talk")
+                .withFormat("quicky")
                 .withConference(conference == null ? null : new Conference(conference, "Conference", null));
     }
 

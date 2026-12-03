@@ -1,4 +1,5 @@
 import { useQueryClient, useMutation } from "@tanstack/react-query";
+import { formatUsageQueryKey } from "@/entities/talk-format";
 import type { TalkData } from "@/entities/talk";
 import { queryKeys } from "@/shared/api";
 import {
@@ -16,6 +17,7 @@ export function useTalksMutations() {
       queryClient.invalidateQueries({ queryKey: queryKeys.talks.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.contributions() });
       queryClient.invalidateQueries({ queryKey: queryKeys.conferences.all });
+      queryClient.invalidateQueries({ queryKey: formatUsageQueryKey });
     },
   });
 
@@ -25,6 +27,7 @@ export function useTalksMutations() {
       queryClient.invalidateQueries({ queryKey: queryKeys.talks.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.contributions() });
       queryClient.invalidateQueries({ queryKey: queryKeys.conferences.all });
+      queryClient.invalidateQueries({ queryKey: formatUsageQueryKey });
     },
   });
 
@@ -34,6 +37,7 @@ export function useTalksMutations() {
       queryClient.invalidateQueries({ queryKey: queryKeys.talks.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.contributions() });
       queryClient.invalidateQueries({ queryKey: queryKeys.conferences.all });
+      queryClient.invalidateQueries({ queryKey: formatUsageQueryKey });
     },
   });
 

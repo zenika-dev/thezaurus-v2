@@ -12,7 +12,7 @@ final class FirestoreCollections {
         return name(prefix, "conferences");
     }
 
-    private static String name(Optional<String> prefix, String collection) {
+    static String name(Optional<String> prefix, String collection) {
         return Optional.ofNullable(prefix)
                 .flatMap(value -> value)
                 .map(String::trim)

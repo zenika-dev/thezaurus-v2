@@ -177,8 +177,13 @@ public class TalkResourceTest {
                 null,
                 null);
         Mockito.when(service.findById("1")).thenReturn(old);
-        Mockito.when(service.update(Mockito.eq("1"), Mockito.any()))
-                .thenAnswer(invocation -> invocation.getArgument(1));
+        Mockito.when(service.update(Mockito.eq("1"), Mockito.any())).thenAnswer(invocation -> {
+            Talk submitted = invocation.getArgument(1);
+            if ("training".equals(submitted.format())) {
+                throw new jakarta.ws.rs.WebApplicationException("Format indisponible.", 400);
+            }
+            return submitted;
+        });
         given().contentType(ContentType.JSON)
                 .body(completeTalk("speaker@zenika.com").replace("conference", "video"))
                 .when()

@@ -41,6 +41,11 @@ public class ConferenceService {
         return updated;
     }
 
+    public Conference configureFormats(String id, List<String> selection, String reservedLabel)
+            throws ExecutionException, InterruptedException {
+        return repository.configureFormats(id, selection, reservedLabel);
+    }
+
     public boolean delete(String id) throws ExecutionException, InterruptedException {
         Conference existing = repository.findById(id);
         if (existing == null) {

@@ -50,6 +50,45 @@ public class ConferenceRepository {
         return conferences;
     }
 
+    @Inject
+    TalkFormatRepository formats;
+
+    public Conference configureFormats(String id, List<String> selection, String reservedLabel)
+            throws ExecutionException, InterruptedException {
+        var reference = firestore.collection(getCollectionName()).document(id);
+        return FirestoreTransactions.run(firestore, transaction -> {
+            var stored = transaction.get(reference).get();
+            if (!stored.exists()) throw new WebApplicationException("Conférence introuvable.", 404);
+            if (Boolean.TRUE.equals(stored.getBoolean("deleting"))) {
+                throw new WebApplicationException("Suppression de la conférence en cours.", 410);
+            }
+            var conference = stored.toObject(Conference.class);
+            var catalogue = formats.read(transaction);
+            var ids = new java.util.LinkedHashSet<>(selection);
+            var allowed = catalogue.stream()
+                    .filter(format -> !format.archived()
+                            || conference.acceptedFormatIds().contains(format.id()))
+                    .map(com.zenika.thezaurus.model.TalkFormat::id)
+                    .collect(java.util.stream.Collectors.toSet());
+            if (!allowed.containsAll(ids)) {
+                throw new WebApplicationException("La sélection contient un format indisponible.", 400);
+            }
+            if (reservedLabel != null) {
+                var format = formats.change(
+                        catalogue,
+                        null,
+                        reservedLabel,
+                        com.zenika.thezaurus.model.TalkFormat.Scope.CONFERENCE_ONLY,
+                        false);
+                ids.add(format.id());
+                formats.write(transaction, catalogue, format);
+            }
+            var updated = conference.withAcceptedFormatIds(List.copyOf(ids));
+            transaction.update(reference, "acceptedFormatIds", updated.acceptedFormatIds());
+            return updated;
+        });
+    }
+
     public Conference findById(String id) throws ExecutionException, InterruptedException {
         DocumentReference docRef = firestore.collection(getCollectionName()).document(id);
         ApiFuture<DocumentSnapshot> future = docRef.get();
@@ -73,7 +112,7 @@ public class ConferenceRepository {
         String id = conference.id() == null || conference.id().isEmpty()
                 ? UUID.randomUUID().toString()
                 : conference.id();
-        Conference created = ConferenceCounters.ZERO.applyTo(id, conference);
+        Conference created = ConferenceCounters.ZERO.applyTo(id, conference.withAcceptedFormatIds(List.of()));
         DocumentReference docRef = firestore.collection(getCollectionName()).document(id);
         Map<String, Object> payload = payload(created);
         ApiFuture<WriteResult> result = docRef.create(payload);
@@ -91,7 +130,8 @@ public class ConferenceRepository {
             }
             var counts = ConferenceCounters.read(
                     transaction, existing, firestore.collection(FirestoreCollections.talks(collectionPrefix)), id);
-            Conference updated = counts.applyTo(id, conference);
+            Conference updated = counts.applyTo(id, conference.withAcceptedFormatIds(
+                    existing.toObject(Conference.class).acceptedFormatIds()));
             Map<String, Object> payload = payload(updated);
             payload.putAll(counts.fields());
             transaction.set(reference, payload);

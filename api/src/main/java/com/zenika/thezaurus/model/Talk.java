@@ -7,7 +7,6 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
-import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
 /**
  * Représentation d'un talk.
@@ -27,11 +26,7 @@ public record Talk(
         @NotNull TalkStatus status,
         @NotNull Visibility visibility,
 
-        @NotBlank
-        @Schema(
-                anyOf = {TalkFormat.class, String.class},
-                description = "Format proposé par TalkFormat, ou ancienne valeur conservée sans modification")
-        String format,
+        @NotBlank String format,
 
         String date,
         String language,
@@ -95,6 +90,26 @@ public record Talk(
                                 .anyMatch(user -> user != null
                                         && user.email() != null
                                         && user.email().trim().equalsIgnoreCase(email.trim())));
+    }
+
+    public Talk withFormat(String format) {
+        return new Talk(
+                id,
+                title,
+                description,
+                speakers,
+                office,
+                conference,
+                status,
+                visibility,
+                format,
+                date,
+                language,
+                notes,
+                slides,
+                replay,
+                audience,
+                feedbackReminderSent);
     }
 
     public Talk withDate(String date) {

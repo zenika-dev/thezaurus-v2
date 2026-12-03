@@ -452,22 +452,23 @@ public class TalkRepositoryTest {
                     return ApiFutures.immediateFuture(callback.updateCallback(transaction));
                 });
         Talk requested = new Talk(
-                "talk-1",
-                "Talk",
-                "Description",
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                true);
+                        "talk-1",
+                        "Talk",
+                        "Description",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        true)
+                .withFormat("quicky");
 
         Talk created = repository.create(requested);
 
@@ -488,7 +489,9 @@ public class TalkRepositoryTest {
                     return ApiFutures.immediateFuture(callback.updateCallback(transaction));
                 });
 
-        assertThrows(IllegalStateException.class, () -> repository.create(new Talk("talk-1", "Talk", "Description")));
+        assertThrows(
+                IllegalStateException.class,
+                () -> repository.create(new Talk("talk-1", "Talk", "Description").withFormat("quicky")));
 
         Mockito.verify(document, Mockito.never()).set(Mockito.any(Talk.class));
     }
@@ -522,6 +525,30 @@ public class TalkRepositoryTest {
         ordered.verify(transaction).get(document);
         ordered.verify(transaction).set(Mockito.eq(document), Mockito.any(java.util.Map.class));
         Mockito.verify(document, Mockito.never()).set(Mockito.any(Talk.class));
+    }
+
+    @Test
+    void preservingAnArchivedFormatStillAllowsEditingTheTalk() throws Exception {
+        var document = Mockito.mock(DocumentReference.class);
+        var stored = Mockito.mock(DocumentSnapshot.class);
+        var transaction = Mockito.mock(Transaction.class);
+        var talk = new Talk("talk-1", "Titre", "Résumé").withFormat("format-archive");
+        Mockito.when(collection.document("talk-1")).thenReturn(document);
+        Mockito.when(stored.exists()).thenReturn(true);
+        Mockito.when(stored.getString("format")).thenReturn("format-archive");
+        Mockito.when(stored.toObject(Talk.class)).thenReturn(talk);
+        Mockito.when(transaction.get(document)).thenReturn(ApiFutures.immediateFuture(stored));
+        Mockito.when(repository.firestore.runTransaction(Mockito.any(Transaction.Function.class)))
+                .thenAnswer(invocation -> ApiFutures.immediateFuture(
+                        ((Transaction.Function<?>) invocation.getArgument(0)).updateCallback(transaction)));
+
+        assertEquals(
+                "format-archive",
+                repository.update("talk-1", talk, ignored -> true).format());
+        var error = assertThrows(
+                jakarta.ws.rs.WebApplicationException.class,
+                () -> repository.update("talk-1", talk.withFormat("unknown"), ignored -> true));
+        assertEquals(400, error.getResponse().getStatus());
     }
 
     private TalkRepository repository;
@@ -579,8 +606,9 @@ public class TalkRepositoryTest {
                                 .updateCallback(transaction)));
         // The legacy implementation writes the whole object directly.
         Mockito.when(talkRef.set(Mockito.any(Object.class))).thenReturn(ApiFutures.immediateFuture(null));
-        repository.create(
-                new Talk("talk", "Title", "Abstract").withConference(new Conference("conf", "Old name", null)));
+        repository.create(new Talk("talk", "Title", "Abstract")
+                .withFormat("quicky")
+                .withConference(new Conference("conf", "Old name", null)));
         org.mockito.ArgumentCaptor<java.util.Map> payload = org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
         Mockito.verify(transaction).create(Mockito.eq(talkRef), payload.capture());
         assertEquals(java.util.Map.of("id", "conf"), ((java.util.Map<?, ?>) payload.getValue()).get("conference"));
@@ -624,7 +652,7 @@ public class TalkRepositoryTest {
     }
 
     @BeforeEach
-    public void setUp() {
+    public void setUp() throws Exception {
         Firestore firestore = Mockito.mock(Firestore.class);
         collection = Mockito.mock(CollectionReference.class);
         snapshot = Mockito.mock(QuerySnapshot.class);
@@ -633,6 +661,10 @@ public class TalkRepositoryTest {
         Mockito.when(collection.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
 
         repository = new TalkRepository();
+        repository.formats = Mockito.mock(TalkFormatRepository.class);
+        Mockito.when(repository.formats.read(Mockito.any()))
+                .thenReturn(List.of(new com.zenika.thezaurus.model.TalkFormat(
+                        "quicky", "Quicky (15 minutes)", com.zenika.thezaurus.model.TalkFormat.Scope.DEFAULT, false)));
         repository.firestore = firestore;
         repository.logger = Mockito.mock(Logger.class);
         repository.collectionPrefix = Optional.empty();
