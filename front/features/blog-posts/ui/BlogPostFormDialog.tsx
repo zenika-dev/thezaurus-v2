@@ -106,19 +106,21 @@ export function BlogPostFormDialog({ post, defaultAuthor, defaultOffice, onClose
             </TextField>} />
           <TextField {...register("title")} label="Titre du post" required fullWidth disabled={pending}
             error={!!errors.title} helperText={errors.title?.message} />
-          <Controller name="writers" control={control} render={({ field }) =>
-            <ContributorAutocomplete label="Auteurs" required value={field.value}
-              onChange={value => { setWritersEdited(true); field.onChange(value); }} disabled={pending}
-              placeholder="Rechercher ou saisir un auteur..." addAnotherPlaceholder="Ajouter un autre auteur..."
-              externalLabel="— Auteur sans email (texte libre)" error={!!errors.writers}
-              helperText={errors.writers?.message ?? errors.writers?.root?.message} />} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Controller name="writers" control={control} render={({ field }) =>
+              <ContributorAutocomplete label="Auteurs" required value={field.value}
+                onChange={value => { setWritersEdited(true); field.onChange(value); }} disabled={pending}
+                placeholder="Rechercher ou saisir un auteur..." addAnotherPlaceholder="Ajouter un autre auteur..."
+                externalLabel="— Auteur sans email (texte libre)" error={!!errors.writers}
+                helperText={errors.writers?.message ?? errors.writers?.root?.message} />} />
             <Controller name="office" control={control} render={({ field }) =>
               <TextField {...field} select label="Agence" disabled={pending}
                 onChange={event => { setOfficeEdited(true); field.onChange(event); }}>
                 <MenuItem value="">Non renseignée</MenuItem>
                 {Office.map(office => <MenuItem key={office} value={office}>{agencyLabels[office]}</MenuItem>)}
               </TextField>} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Controller name="tags" control={control} render={({ field }) =>
               <TextField select label="Tags" value={field.value} disabled={pending}
                 onChange={event => field.onChange(typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value)}
