@@ -23,7 +23,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           validateSingleCommit: true
-          validateSingleCommitMatchesPrTitle: true
+          # Dependabot peut générer un titre plus détaillé que le sujet du commit.
+          validateSingleCommitMatchesPrTitle: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
       - if: failure()
         run: >-
           echo "::error title=Titre de PR invalide::Format attendu 'type(scope): description', ex. 'feat(front): ajoute la recherche'. Types - feat, fix, perf, revert, docs, style, refactor, test, build, ci, chore. Voir https://www.conventionalcommits.org/fr/v1.0.0/"
