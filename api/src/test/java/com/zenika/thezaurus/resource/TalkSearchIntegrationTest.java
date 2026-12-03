@@ -15,6 +15,7 @@ import com.zenika.thezaurus.model.TalkFilterQuery;
 import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.repository.IndexedTalkSearch;
 import com.zenika.thezaurus.repository.TalkRepository;
+import com.zenika.thezaurus.resource.response.TalkResponse;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
@@ -32,9 +33,11 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 @QuarkusTest
 @TestProfile(TalkSearchIntegrationTest.LocalProfile.class)
-@TestSecurity(user = "elodie@example.test", roles = Role.Names.CONSULTANT)
+@TestSecurity(user = TalkSearchIntegrationTest.CONSULTANT_EMAIL, roles = Role.Names.CONSULTANT)
 @EnabledIfSystemProperty(named = "talk-search.integration", matches = "true")
 class TalkSearchIntegrationTest {
+    static final String CONSULTANT_EMAIL = "elodie@example.test";
+
     @Inject
     Firestore firestore;
 
@@ -557,8 +560,16 @@ class TalkSearchIntegrationTest {
         var fallback = repository.findPaged(
                 new TalkSearchQuery(page, size, null, null, query, null, new TalkFilterQuery(filters)));
         assertEquals(json.valueToTree(fallback), json.valueToTree(indexed), label + " Firestore");
+        var response = new PagedResult<>(
+                indexed.items().stream()
+                        .map(talk -> new TalkResponse(talk, talk.canBeEditedBy(CONSULTANT_EMAIL, false)))
+                        .toList(),
+                indexed.total(),
+                indexed.page(),
+                indexed.pageSize(),
+                indexed.totalPages());
         assertEquals(
-                json.readTree(json.writeValueAsBytes(indexed)), httpPage(query, filters, page, size), label + " HTTP");
+                json.readTree(json.writeValueAsBytes(response)), httpPage(query, filters, page, size), label + " HTTP");
     }
 
     private JsonNode httpPage(String query, List<TalkFilter> filters, int page, int size) throws Exception {
