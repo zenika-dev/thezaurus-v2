@@ -10,19 +10,15 @@ import { TalkAssistantDialog } from "./TalkAssistantDialog";
 import { TalkFormDialog } from "./TalkFormDialog";
 import { TalkReadOnlyDialog } from "./TalkReadOnlyDialog";
 import { TalkVisualButton } from "./TalkVisualButton";
+import { mayEditTalk } from "../model/mayEditTalk";
 
 interface TalkDetailsDialogProps {
   talk: TalkData | null;
   open: boolean;
+  edit?: boolean;
   onClose: () => void;
   onUpdate: (talk: TalkData) => Promise<TalkData>;
   onDelete: (id: string) => Promise<void>;
-}
-
-function mayEdit(talk: TalkData, email?: string | null, roles: readonly string[] = []) {
-  return roles.includes("ADMIN") || roles.includes("DT") ||
-    (roles.includes("CONSULTANT") && Boolean(email?.trim()) && talk.speakers.some(
-      speaker => speaker.email?.trim().toLowerCase() === email?.trim().toLowerCase()));
 }
 
 /** Optional API values and empty form controls represent the same initial value. */
@@ -39,6 +35,7 @@ function formSnapshot(talk: TalkData) {
 
 export function TalkDetailsDialog(props: TalkDetailsDialogProps) {
   if (!props.open || !props.talk) return null;
+  if (!props.edit) return <TalkReadOnlyDialog talk={props.talk} onClose={props.onClose} />;
   return <TalkEditor key={props.talk.id} {...props} talk={props.talk} />;
 }
 
@@ -55,8 +52,8 @@ function TalkEditor({ talk, onClose, onUpdate, onDelete }: Omit<TalkDetailsDialo
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<BackendTalkReviewResponse | null>(null);
   const roles = session?.user?.roles ?? [];
-  const editable = mayEdit(saved, session?.user?.email, roles) && mayEdit(talk, session?.user?.email, roles);
-  const losesAccess = editable && !mayEdit(draft, session?.user?.email, roles);
+  const editable = mayEditTalk(saved, session?.user?.email, roles) && mayEditTalk(talk, session?.user?.email, roles);
+  const losesAccess = editable && !mayEditTalk(draft, session?.user?.email, roles);
   const disabled = !editable || pending;
   const change = <K extends keyof TalkData>(field: K, value: TalkData[K]) => {
     if (disabled) return;
