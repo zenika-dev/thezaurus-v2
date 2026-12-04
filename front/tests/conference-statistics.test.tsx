@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ConferenceAnnualStatistics } from "@/features/conferences/ui/ConferenceAnnualStatistics";
 import { ConferenceStatistics } from "@/features/conferences/ui/ConferenceStatistics";
 import { mapBackendToFrontend } from "@/entities/conference/api";
@@ -24,6 +24,9 @@ it("charge les statistiques groupées en un seul appel", async () => {
   expect(conferences[0]).toMatchObject({ submittedTalksAmount: 4, acceptedTalksAmount: 2 });
   state.conferences = conferences;
   render(<QueryClientProvider client={new QueryClient()}><ConferencesList /></QueryClientProvider>);
+  expect(screen.queryByRole("searchbox", { name: "Rechercher une conférence" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Filtres" }));
+  expect(screen.getByRole("searchbox", { name: "Rechercher une conférence" })).toBeVisible();
   for (const [label, statuses] of [
     ["4 talks soumis — Conférence", ["SUBMITTED", "ACCEPTED", "REJECTED"]],
     ["2 talks acceptés — Conférence", ["ACCEPTED"]],
@@ -59,6 +62,7 @@ it("trie les compteurs sans requête, conserve les filtres et réinitialise l'or
     { id: "c", name: "Charlie", cfpStatus: "Open", submittedTalksAmount: 4, acceptedTalksAmount: 2 },
   ].map(mapBackendToFrontend);
   render(<QueryClientProvider client={new QueryClient()}><ConferencesList /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Filtres" }));
   const sort = screen.getByRole("combobox", { name: /Trier par/ });
   const before = (first: string, second: string) => {
     expect(screen.getByText(first).compareDocumentPosition(screen.getByText(second)) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -68,7 +72,7 @@ it("trie les compteurs sans requête, conserve les filtres et réinitialise l'or
   before("Alpha", "Charlie"); before("Charlie", "Bravo");
   fireEvent.change(sort, { target: { value: "accepted" } });
   before("Bravo", "Charlie"); before("Charlie", "Alpha");
-  fireEvent.click(screen.getByRole("button", { name: /^Open$/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Ouvert" }));
   expect(screen.queryByText("Alpha")).not.toBeInTheDocument();
   before("Bravo", "Charlie");
   fireEvent.click(screen.getByRole("button", { name: "Réinitialiser" }));
@@ -76,6 +80,26 @@ it("trie les compteurs sans requête, conserve les filtres et réinitialise l'or
   before("Alpha", "Bravo"); before("Bravo", "Charlie");
   expect(state.conferences.map(conference => conference.id)).toEqual(["a", "b", "c"]);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("cumule la recherche et le filtre CFP avant que la navigation soit appliquée", () => {
+  state.conferences = [
+    { id: "a", name: "Paris ouvert", cfpStatus: "Open" },
+    { id: "b", name: "Paris fermé", cfpStatus: "Closed" },
+    { id: "c", name: "Lyon ouvert", cfpStatus: "Open" },
+  ].map(mapBackendToFrontend);
+  render(<QueryClientProvider client={new QueryClient()}><ConferencesList /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Filtres" }));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Paris" } });
+  const search = screen.getByRole("search", { name: "Rechercher une conférence" });
+  const open = screen.getByRole("button", { name: "Ouvert" });
+  act(() => {
+    fireEvent.submit(search);
+    fireEvent.click(open);
+  });
+  expect(screen.getByText("Paris ouvert")).toBeVisible();
+  expect(screen.queryByText("Paris fermé")).not.toBeInTheDocument();
+  expect(screen.queryByText("Lyon ouvert")).not.toBeInTheDocument();
 });
 
 function annualConference(id: string, start: string, end: string, submitted: number, accepted?: number) {
@@ -120,10 +144,11 @@ it("conserve les filtres historiques sans afficher le bilan sur la liste ni refa
     annualConference("Future", "2027-05-01", "2027-05-01", 3, 2),
   ];
   render(<QueryClientProvider client={new QueryClient()}><ConferencesList /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Filtres" }));
   fireEvent.click(screen.getByRole("button", { name: "2023" }));
   expect(screen.getByText("Historique")).toBeInTheDocument();
   expect(screen.queryByText("Future")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /^Closed$/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Fermé" }));
   expect(screen.queryByText("Historique")).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Cumuls par année" })).not.toBeInTheDocument();
   expect(fetch).not.toHaveBeenCalled();
