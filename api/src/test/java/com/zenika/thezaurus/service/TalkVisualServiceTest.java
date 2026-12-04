@@ -45,7 +45,7 @@ class TalkVisualServiceTest {
                         .toList());
         if (speakers >= 1 && speakers <= 3) {
             when(talk.conference()).thenReturn(conference);
-            when(conference.getName()).thenReturn("Devoxx");
+            when(conference.name()).thenReturn("Devoxx");
             when(talk.title()).thenReturn("Mon talk");
         }
     }

@@ -841,6 +841,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/profile/calendar-locale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Calendar Locale */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CalendarLocalePreference"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Authorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/profile/contributions": {
         parameters: {
             query?: never;
@@ -2137,9 +2196,13 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description URL-encoded JSON array of up to 32 criteria. Each object has a string field, a string operator and a values array of strings. Empty values are used with present and missing. Criteria are combined with AND; oneOf values are combined with OR. The combined URL-encoded q and filters parameters are limited to 3900 characters, including their names. Example: [{"field":"status","operator":"oneOf","values":["ACCEPTED","DONE"]}]. */
+                    filters?: string;
+                    office?: string;
                     page?: number;
                     pageSize?: number;
                     personal?: boolean;
+                    q?: string;
                     status?: components["schemas"]["TalkStatus"];
                 };
                 header?: never;
@@ -2157,6 +2220,15 @@ export interface paths {
                         "application/json": components["schemas"]["PagedResultTalk"];
                     };
                 };
+                /** @description Paramètres de recherche invalides */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Not Authorized */
                 401: {
                     headers: {
@@ -2170,6 +2242,24 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Impossible de charger la liste des talks */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description La liste des talks est temporairement indisponible */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -2220,6 +2310,65 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/talks/filter-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Filter Options */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TalkFilterOptions"];
+                    };
+                };
+                /** @description Not Authorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Les options de filtres sont temporairement indisponibles */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2532,6 +2681,11 @@ export interface components {
         };
         /** @enum {string} */
         BlogPostStatus: "IDEA" | "DRAFT" | "REVIEW" | "READY_TO_PUBLISH" | "PUBLISHED";
+        /** @enum {string} */
+        CalendarLocale: "fr" | "en";
+        CalendarLocalePreference: {
+            calendarLocale?: components["schemas"]["CalendarLocale"];
+        };
         CityCount: {
             city: string;
             /** Format: int32 */
@@ -2548,6 +2702,10 @@ export interface components {
             submittedTalksAmount?: number;
             /** Format: int32 */
             acceptedTalksAmount?: number;
+            /** Format: int32 */
+            pendingTalksAmount?: number;
+            /** Format: int32 */
+            rejectedTalksAmount?: number;
             cfpOpeningDate?: string;
             cfpClosingDate?: string;
             type?: components["schemas"]["ConferenceType"];
@@ -2577,6 +2735,14 @@ export interface components {
         };
         /** @enum {string} */
         DatePrecision: "DAY" | "MONTH";
+        ErrorResponse: {
+            timestamp?: string;
+            /** Format: int32 */
+            status?: number;
+            error?: string;
+            message?: string;
+            path?: string;
+        };
         Event: {
             id?: string;
             name: string;
@@ -2678,6 +2844,7 @@ export interface components {
             notificationPreferences: components["schemas"]["NotificationPreferences"];
             slackAvailable?: boolean;
             office?: components["schemas"]["Office"];
+            calendarLocale: components["schemas"]["CalendarLocale"];
             aiPhotoAllowed?: boolean;
             customPhoto?: boolean;
         };
@@ -2708,6 +2875,10 @@ export interface components {
         RolesUpdateRequest: {
             roles: string[];
         };
+        Speaker: {
+            name?: string;
+            email?: string;
+        };
         Talk: {
             id?: string;
             title: string;
@@ -2727,6 +2898,13 @@ export interface components {
             /** Format: int32 */
             audience?: number;
             feedbackReminderSent?: boolean;
+        };
+        TalkFilterOptions: {
+            speakers?: components["schemas"]["Speaker"][];
+            offices?: string[];
+            formats?: string[];
+            languages?: string[];
+            conferenceNames?: string[];
         };
         /** @enum {string} */
         TalkFormat: "quicky" | "conference" | "workshop";

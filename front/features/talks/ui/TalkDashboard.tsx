@@ -34,7 +34,7 @@ export function TalkDashboard() {
 
       {/* Data section — can load/fail independently */}
       <Suspense fallback={<TalkTableSkeleton />}>
-        <DataErrorBoundary>
+        <DataErrorBoundary resetHref="/talks">
           <TalkTable />
         </DataErrorBoundary>
       </Suspense>

@@ -275,14 +275,21 @@ jobs:
 
       # Mémorise la révision qui sert actuellement le trafic, pour pouvoir y revenir
       # (pas latestReadyRevisionName : après un rollback, ce n'est pas elle qui sert)
-      - name: Révision actuelle
+      - name: Relever la révision de rollback
         id: previous
+        shell: bash
         run: |
-          REV=$(gcloud run services describe "$SERVICE_NAME" --region "$GCP_REGION" \
-            --project "$GCP_PROJECT_ID" \
-            --format='value(status.traffic[0].revisionName)' 2>/dev/null || true)
+          SERVICES=$(gcloud run services list --region "$GCP_REGION" --project "$GCP_PROJECT_ID" \
+            --format='value(metadata.name)')
+          if ! grep -Fxq -- "$SERVICE_NAME" <<< "$SERVICES"; then
+            echo "Premier déploiement de $SERVICE_NAME"
+            exit 0
+          fi
+          SERVICE=$(gcloud run services describe "$SERVICE_NAME" --region "$GCP_REGION" \
+            --project "$GCP_PROJECT_ID" --format=json)
+          REV=$(jq -er '[.status.traffic[] | select((.percent // 0) > 0)] | max_by(.percent).revisionName' <<< "$SERVICE")
           echo "revision=${REV}" >> "$GITHUB_OUTPUT"
-          echo "Révision actuelle : ${REV:-aucune (premier déploiement)}"
+          echo "Révision de rollback : $REV"
 
       # `replace` attend que la nouvelle révision soit prête. Si ses startupProbes
       # échouent, Cloud Run ne lui envoie aucun trafic : l'ancienne révision continue de servir.

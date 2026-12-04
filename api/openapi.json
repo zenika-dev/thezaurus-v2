@@ -557,6 +557,39 @@
         } ]
       }
     },
+    "/api/me/profile/calendar-locale" : {
+      "put" : {
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CalendarLocalePreference"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "summary" : "Update Calendar Locale",
+        "tags" : [ "Profile Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN", "DT", "CONSULTANT" ]
+        } ]
+      }
+    },
     "/api/me/profile/contributions" : {
       "get" : {
         "responses" : {
@@ -1503,6 +1536,20 @@
     "/talks" : {
       "get" : {
         "parameters" : [ {
+          "description" : "URL-encoded JSON array of up to 32 criteria. Each object has a string field, a string operator and a values array of strings. Empty values are used with present and missing. Criteria are combined with AND; oneOf values are combined with OR. The combined URL-encoded q and filters parameters are limited to 3900 characters, including their names. Example: [{\"field\":\"status\",\"operator\":\"oneOf\",\"values\":[\"ACCEPTED\",\"DONE\"]}].",
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 3900
+          },
+          "name" : "filters",
+          "in" : "query"
+        }, {
+          "name" : "office",
+          "in" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
           "name" : "page",
           "in" : "query",
           "schema" : {
@@ -1526,6 +1573,13 @@
             "default" : false
           }
         }, {
+          "name" : "q",
+          "in" : "query",
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 200
+          }
+        }, {
           "name" : "status",
           "in" : "query",
           "schema" : {
@@ -1539,6 +1593,36 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PagedResultTalk"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Paramètres de recherche invalides",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Impossible de charger la liste des talks",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "La liste des talks est temporairement indisponible",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1589,6 +1673,43 @@
           }
         },
         "summary" : "Create",
+        "tags" : [ "Talk Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN", "DT", "CONSULTANT" ]
+        } ]
+      }
+    },
+    "/talks/filter-options" : {
+      "get" : {
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TalkFilterOptions"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Les options de filtres sont temporairement indisponibles",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "summary" : "Filter Options",
         "tags" : [ "Talk Resource" ],
         "security" : [ {
           "SecurityScheme" : [ "ADMIN", "DT", "CONSULTANT" ]
@@ -1870,6 +1991,18 @@
         "type" : "string",
         "enum" : [ "IDEA", "DRAFT", "REVIEW", "READY_TO_PUBLISH", "PUBLISHED" ]
       },
+      "CalendarLocale" : {
+        "type" : "string",
+        "enum" : [ "fr", "en" ]
+      },
+      "CalendarLocalePreference" : {
+        "type" : "object",
+        "properties" : {
+          "calendarLocale" : {
+            "$ref" : "#/components/schemas/CalendarLocale"
+          }
+        }
+      },
       "CityCount" : {
         "type" : "object",
         "required" : [ "city" ],
@@ -1911,6 +2044,14 @@
             "format" : "int32"
           },
           "acceptedTalksAmount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pendingTalksAmount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "rejectedTalksAmount" : {
             "type" : "integer",
             "format" : "int32"
           },
@@ -1995,6 +2136,27 @@
       "DatePrecision" : {
         "type" : "string",
         "enum" : [ "DAY", "MONTH" ]
+      },
+      "ErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "timestamp" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        }
       },
       "Event" : {
         "type" : "object",
@@ -2270,7 +2432,7 @@
       },
       "ProfileView" : {
         "type" : "object",
-        "required" : [ "name", "email", "notificationPreferences" ],
+        "required" : [ "name", "email", "notificationPreferences", "calendarLocale" ],
         "properties" : {
           "name" : {
             "type" : "string",
@@ -2288,6 +2450,9 @@
           },
           "office" : {
             "$ref" : "#/components/schemas/Office"
+          },
+          "calendarLocale" : {
+            "$ref" : "#/components/schemas/CalendarLocale"
           },
           "aiPhotoAllowed" : {
             "type" : "boolean"
@@ -2376,6 +2541,17 @@
           }
         }
       },
+      "Speaker" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          }
+        }
+      },
       "Talk" : {
         "type" : "object",
         "properties" : {
@@ -2447,6 +2623,41 @@
           }
         },
         "required" : [ "title", "description", "speakers", "office", "status", "visibility", "format" ]
+      },
+      "TalkFilterOptions" : {
+        "type" : "object",
+        "properties" : {
+          "speakers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Speaker"
+            }
+          },
+          "offices" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "formats" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "languages" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "conferenceNames" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
       },
       "TalkFormat" : {
         "type" : "string",

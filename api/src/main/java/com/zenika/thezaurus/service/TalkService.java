@@ -3,7 +3,8 @@ package com.zenika.thezaurus.service;
 import com.zenika.thezaurus.model.PagedResult;
 import com.zenika.thezaurus.model.Role;
 import com.zenika.thezaurus.model.Talk;
-import com.zenika.thezaurus.model.TalkStatus;
+import com.zenika.thezaurus.model.TalkFilterOptions;
+import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.model.TemplateContextPage;
 import com.zenika.thezaurus.repository.TalkRepository;
 import io.quarkus.security.identity.SecurityIdentity;
@@ -29,10 +30,14 @@ public class TalkService {
         return repository.findContextOptions(cursor);
     }
 
-    public PagedResult<Talk> findPaged(int page, int pageSize, TalkStatus status, boolean personal)
+    public PagedResult<Talk> findPaged(TalkSearchQuery request, boolean personal)
             throws ExecutionException, InterruptedException {
-        String currentEmail = personal ? getCurrentUserEmail() : null;
-        return repository.findPaged(page, pageSize, status, currentEmail);
+        var criteria = request.withSpeakerEmail(personal ? getCurrentUserEmail() : null);
+        return repository.findPaged(criteria);
+    }
+
+    public TalkFilterOptions findFilterOptions() throws ExecutionException, InterruptedException {
+        return repository.findFilterOptions();
     }
 
     public Talk findById(String id) throws ExecutionException, InterruptedException {

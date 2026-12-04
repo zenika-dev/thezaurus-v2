@@ -25,13 +25,13 @@ public class TalkVisualService {
                 || talk.speakers().isEmpty()
                 || talk.speakers().size() > 3
                 || talk.conference() == null
-                || talk.conference().getName() == null
-                || talk.conference().getName().isBlank()) {
+                || talk.conference().name() == null
+                || talk.conference().name().isBlank()) {
             throw new BadRequestException("Un à trois intervenants et une conférence sont requis.");
         }
         var speakers = participants.prepare(talk.speakers());
         return agent.generate(
                 "talks",
-                new VisualAgentRequest.Talk(talk.title(), talk.conference().getName(), speakers, true));
+                new VisualAgentRequest.Talk(talk.title(), talk.conference().name(), speakers, true));
     }
 }

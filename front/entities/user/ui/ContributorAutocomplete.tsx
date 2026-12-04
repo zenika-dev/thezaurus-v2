@@ -5,10 +5,13 @@ import Autocomplete from "@mui/material/Autocomplete";
 import TextField from "@mui/material/TextField";
 import CircularProgress from "@mui/material/CircularProgress";
 import { Check } from "lucide-react";
+import { ResponsiveAutocompleteTags, responsiveTagStyles } from "@/shared/ui/ResponsiveAutocompleteTags";
 import { SpeakerChip } from "./SpeakerChip";
 import { useUsersSearchQuery } from "../model/useUsersSearchQuery";
 import type { ContributorFormData } from "../schema";
 import { areContributorsEqual, normalizeText } from "../lib/contributor";
+
+const noSuggestions: ContributorFormData[] = [];
 
 export interface ContributorAutocompleteProps {
   value: ContributorFormData[];
@@ -24,6 +27,11 @@ export interface ContributorAutocompleteProps {
   externalLabel?: string;
   size?: "small" | "medium";
   fullWidth?: boolean;
+  suggestions?: ContributorFormData[];
+  responsiveTags?: boolean;
+  isSameContributor?: typeof areContributorsEqual;
+  contributorKey?: (contributor: ContributorFormData) => string;
+  suggestionLimit?: number;
 }
 
 export function ContributorAutocomplete({
@@ -40,6 +48,11 @@ export function ContributorAutocomplete({
   externalLabel = "— Contributeur externe (texte libre)",
   size = "medium",
   fullWidth = true,
+  suggestions = noSuggestions,
+  responsiveTags = false,
+  isSameContributor = areContributorsEqual,
+  contributorKey,
+  suggestionLimit,
 }: ContributorAutocompleteProps) {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -56,16 +69,21 @@ export function ContributorAutocomplete({
 
   const displayedOptions = useMemo(() => {
     const combined: ContributorFormData[] = [...value];
-    for (const user of userResults) {
-      if (user.name) {
-        const candidateName = user.name;
-        if (!combined.some((item) => areContributorsEqual(item, { name: candidateName, email: user.email }))) {
-          combined.push({ name: candidateName, email: user.email ?? "" });
-        }
+    const seen = contributorKey && new Set(value.map(contributorKey));
+    for (const user of [...userResults, ...suggestions]) {
+      if (!user.name) continue;
+      const candidate = { name: user.name, email: user.email ?? "" };
+      if (seen && contributorKey) {
+        const key = contributorKey(candidate);
+        if (seen.has(key)) continue;
+        seen.add(key);
+      } else if (combined.some(item => isSameContributor(item, candidate))) {
+        continue;
       }
+      combined.push(candidate);
     }
     return combined;
-  }, [value, userResults]);
+  }, [value, userResults, suggestions, isSameContributor, contributorKey]);
 
   const handleChange = (_changeEvent: unknown, newValue: (string | ContributorFormData)[]) => {
     const formattedList: ContributorFormData[] = [];
@@ -77,7 +95,7 @@ export function ContributorAutocomplete({
 
       if (
         contributorObj.name &&
-        !formattedList.some((existing) => areContributorsEqual(existing, contributorObj))
+        !formattedList.some((existing) => isSameContributor(existing, contributorObj))
       ) {
         formattedList.push(contributorObj);
       }
@@ -90,10 +108,12 @@ export function ContributorAutocomplete({
   const dynamicPlaceholder =
     value.length === 0 ? placeholder : addAnotherPlaceholder;
 
-  return (
+  const renderAutocomplete = (limitTags?: number) => (
     <Autocomplete<ContributorFormData, true, false, true>
       id={id}
       multiple
+      limitTags={limitTags}
+      sx={responsiveTags ? responsiveTagStyles : undefined}
       freeSolo
       clearOnBlur
       fullWidth={fullWidth}
@@ -111,7 +131,7 @@ export function ContributorAutocomplete({
       isOptionEqualToValue={(option, selectedOption) => {
         const first = typeof option === "string" ? { name: option, email: "" } : option;
         const second = typeof selectedOption === "string" ? { name: selectedOption, email: "" } : selectedOption;
-        return areContributorsEqual(first, second);
+        return isSameContributor(first, second);
       }}
       filterOptions={(options, params) => {
         const normalizedInput = normalizeText(params.inputValue.trim());
@@ -125,13 +145,14 @@ export function ContributorAutocomplete({
             normalizeText(candidateOption.name) === normalizedInput ||
             (candidateOption.email && normalizeText(candidateOption.email) === normalizedInput)
         );
+        const suggestions = filtered.slice(0, suggestionLimit);
         if (params.inputValue.trim() !== "" && !isExisting) {
-          filtered.push({
+          suggestions.push({
             name: params.inputValue.trim(),
             email: "",
           });
         }
-        return filtered;
+        return suggestions;
       }}
       value={value}
       inputValue={searchInput}
@@ -155,6 +176,7 @@ export function ContributorAutocomplete({
               name={name}
               email={email}
               size={size === "small" ? "small" : "medium"}
+              className={responsiveTags ? itemProps.className : undefined}
               onDelete={itemProps.onDelete}
             />
           );
@@ -243,5 +265,14 @@ export function ContributorAutocomplete({
         />
       )}
     />
+  );
+  if (!responsiveTags) return renderAutocomplete();
+
+  return (
+    <ResponsiveAutocompleteTags count={value.length} samplesKey={JSON.stringify(value.map(({ name, email }) => [name, email]))} samples={value.map(speaker => (
+      <SpeakerChip key={`${speaker.email ?? ""}:${speaker.name}`} name={speaker.name} email={speaker.email} size={size} onDelete={() => undefined} />
+    ))}>
+      {renderAutocomplete}
+    </ResponsiveAutocompleteTags>
   );
 }

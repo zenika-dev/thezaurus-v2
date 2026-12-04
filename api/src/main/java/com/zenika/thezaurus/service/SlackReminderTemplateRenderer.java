@@ -70,7 +70,7 @@ public class SlackReminderTemplateRenderer {
         validate(body);
         String date = date(talk.date());
         String conference =
-                talk.conference() == null ? "" : text(talk.conference().getName());
+                talk.conference() == null ? "" : text(talk.conference().name());
 
         Map<String, Object> data = new HashMap<>();
         String mention = mention(recipient);

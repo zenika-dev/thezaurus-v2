@@ -12,9 +12,9 @@ import com.zenika.thezaurus.model.Conference;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -34,9 +34,6 @@ public class ConferenceRepository {
     @ConfigProperty(name = "thezaurus.firestore.collection.prefix")
     Optional<String> collectionPrefix;
 
-    /** Limite Firestore : un WriteBatch accepte au plus 500 opérations. */
-    private static final int BATCH_SIZE = 500;
-
     private String getCollectionName() {
         return FirestoreCollections.conferences(collectionPrefix);
     }
@@ -45,10 +42,12 @@ public class ConferenceRepository {
         ApiFuture<QuerySnapshot> query =
                 firestore.collection(getCollectionName()).get();
         QuerySnapshot querySnapshot = query.get();
-        return querySnapshot.getDocuments().stream()
-                .map(this::toConferenceOrNull)
-                .filter(Objects::nonNull)
-                .toList();
+        var conferences = new ArrayList<Conference>();
+        for (var document : querySnapshot.getDocuments()) {
+            var conference = readConference(document, logger);
+            if (conference != null) conferences.add(conference);
+        }
+        return conferences;
     }
 
     public Conference findById(String id) throws ExecutionException, InterruptedException {
@@ -58,38 +57,31 @@ public class ConferenceRepository {
         if (!document.exists()) {
             return null;
         }
-        return toConferenceOrNull(document);
+        return readConference(document, logger);
     }
 
-    /**
-     * Tente de désérialiser le document en {@link Conference}. Si le document est corrompu ou
-     * comporte un format de date inattendu, il est ignoré pour ne pas faire échouer la liste.
-     */
-    private Conference toConferenceOrNull(DocumentSnapshot doc) {
+    static Conference readConference(DocumentSnapshot document, Logger logger) {
         try {
-            return doc.toObject(Conference.class);
-        } catch (RuntimeException e) {
-            logger.errorv(e, "Conférence {0} illisible, document ignoré", doc.getId());
+            return document.toObject(Conference.class);
+        } catch (RuntimeException failure) {
+            logger.errorv(failure, "Conférence {0} illisible, document ignoré", document.getId());
             return null;
         }
     }
 
     public Conference create(Conference conference) throws ExecutionException, InterruptedException {
-        if (conference.getId() == null || conference.getId().isEmpty()) {
-            conference.setId(UUID.randomUUID().toString());
-        }
-        DocumentReference docRef = firestore.collection(getCollectionName()).document(conference.getId());
-        conference.setSubmittedTalksAmount(0);
-        conference.setAcceptedTalksAmount(0);
-        Map<String, Object> payload = payload(conference);
-        payload.put(ConferenceCounters.VERSION_FIELD, ConferenceCounters.VERSION);
+        String id = conference.id() == null || conference.id().isEmpty()
+                ? UUID.randomUUID().toString()
+                : conference.id();
+        Conference created = ConferenceCounters.ZERO.applyTo(id, conference);
+        DocumentReference docRef = firestore.collection(getCollectionName()).document(id);
+        Map<String, Object> payload = payload(created);
         ApiFuture<WriteResult> result = docRef.create(payload);
         result.get();
-        return conference;
+        return created;
     }
 
     public Conference update(String id, Conference conference) throws ExecutionException, InterruptedException {
-        conference.setId(id);
         DocumentReference reference = firestore.collection(getCollectionName()).document(id);
         return FirestoreTransactions.run(firestore, transaction -> {
             DocumentSnapshot existing = transaction.get(reference).get();
@@ -99,12 +91,11 @@ public class ConferenceRepository {
             }
             var counts = ConferenceCounters.read(
                     transaction, existing, firestore.collection(FirestoreCollections.talks(collectionPrefix)), id);
-            conference.setSubmittedTalksAmount(Math.toIntExact(counts.submitted()));
-            conference.setAcceptedTalksAmount(Math.toIntExact(counts.accepted()));
-            Map<String, Object> payload = payload(conference);
+            Conference updated = counts.applyTo(id, conference);
+            Map<String, Object> payload = payload(updated);
             payload.putAll(counts.fields());
             transaction.set(reference, payload);
-            return conference;
+            return updated;
         });
     }
 
@@ -118,7 +109,12 @@ public class ConferenceRepository {
         int migrated = 0;
         for (DocumentSnapshot document : firestore
                 .collection(getCollectionName())
-                .select(ConferenceCounters.VERSION_FIELD, "deleting", "submittedTalksAmount", "acceptedTalksAmount")
+                .select(
+                        "deleting",
+                        ConferenceCounters.SUBMITTED_FIELD,
+                        ConferenceCounters.ACCEPTED_FIELD,
+                        ConferenceCounters.PENDING_FIELD,
+                        ConferenceCounters.REJECTED_FIELD)
                 .get()
                 .get()
                 .getDocuments()) {
@@ -133,7 +129,7 @@ public class ConferenceRepository {
                         current,
                         firestore.collection(FirestoreCollections.talks(collectionPrefix)),
                         document.getId(),
-                        new ConferenceCounters.Counts(0, 0));
+                        ConferenceCounters.ZERO);
                 update.ifPresent(value -> value.write(transaction));
                 return update.isPresent();
             });
@@ -169,16 +165,16 @@ public class ConferenceRepository {
                     return true;
                 }
                 String name = conference.getString("name");
-                var removed = new ConferenceCounters.Counts(0, 0);
+                var removed = ConferenceCounters.ZERO;
                 for (DocumentSnapshot talk : talks.getDocuments()) {
-                    removed = removed.plus(ConferenceCounters.contribution(talk.get("status")));
+                    removed = removed.plus(ConferenceCounters.storedContribution(talk));
                 }
                 ConferenceCounters.applyDelta(
                                 transaction,
                                 conference,
                                 firestore.collection(FirestoreCollections.talks(collectionPrefix)),
                                 id,
-                                new ConferenceCounters.Counts(0, 0).minus(removed))
+                                ConferenceCounters.ZERO.minus(removed))
                         .ifPresent(value -> value.write(transaction));
                 for (QueryDocumentSnapshot talk : talks.getDocuments()) {
                     transaction.update(talk.getReference(), "conference", Map.of("name", name));
