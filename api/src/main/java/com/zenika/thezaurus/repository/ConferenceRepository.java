@@ -9,15 +9,19 @@ import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.WriteResult;
 import com.google.cloud.firestore.encoding.CustomClassMapper;
 import com.zenika.thezaurus.model.Conference;
+import com.zenika.thezaurus.model.TalkFormat;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.stream.Collectors;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
@@ -64,29 +68,30 @@ public class ConferenceRepository {
             }
             var conference = stored.toObject(Conference.class);
             var catalogue = formats.read(transaction);
-            var ids = new java.util.LinkedHashSet<>(selection);
-            var allowed = catalogue.stream()
-                    .filter(format -> !format.archived()
-                            || conference.acceptedFormatIds().contains(format.id()))
-                    .map(com.zenika.thezaurus.model.TalkFormat::id)
-                    .collect(java.util.stream.Collectors.toSet());
-            if (!allowed.containsAll(ids)) {
-                throw new WebApplicationException("La sélection contient un format indisponible.", 400);
-            }
+            var selectedIds = new LinkedHashSet<>(selection);
+            validateFormatSelection(catalogue, conference.acceptedFormatIds(), selectedIds);
+
             if (reservedLabel != null) {
-                var format = formats.change(
-                        catalogue,
-                        null,
-                        reservedLabel,
-                        com.zenika.thezaurus.model.TalkFormat.Scope.CONFERENCE_ONLY,
-                        false);
-                ids.add(format.id());
+                var format = formats.change(catalogue, null, reservedLabel, TalkFormat.Scope.CONFERENCE_ONLY, false);
+                selectedIds.add(format.id());
                 formats.write(transaction, catalogue, format);
             }
-            var updated = conference.withAcceptedFormatIds(List.copyOf(ids));
+
+            var updated = conference.withAcceptedFormatIds(List.copyOf(selectedIds));
             transaction.update(reference, "acceptedFormatIds", updated.acceptedFormatIds());
             return updated;
         });
+    }
+
+    private static void validateFormatSelection(
+            List<TalkFormat> catalogue, List<String> previouslyAcceptedIds, Collection<String> selectedIds) {
+        var selectableIds = catalogue.stream()
+                .filter(format -> !format.archived() || previouslyAcceptedIds.contains(format.id()))
+                .map(TalkFormat::id)
+                .collect(Collectors.toSet());
+        if (!selectableIds.containsAll(selectedIds)) {
+            throw new WebApplicationException("La sélection contient un format indisponible.", 400);
+        }
     }
 
     public Conference findById(String id) throws ExecutionException, InterruptedException {
