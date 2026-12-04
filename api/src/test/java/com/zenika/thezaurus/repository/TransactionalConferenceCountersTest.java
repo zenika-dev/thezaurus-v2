@@ -351,9 +351,7 @@ class TransactionalConferenceCountersTest {
     @Test
     void editingConferenceCannotOverrideCountersOrDropTheVersion() throws Exception {
         conference("a", 4, 2);
-        Conference input = new Conference("a", "Renamed", null);
-        input.setSubmittedTalksAmount(999);
-        input.setAcceptedTalksAmount(999);
+        Conference input = new Conference("a", "Renamed", null).withIdAndCounters("a", 999, 999, 0, 0);
         Conference result = conferenceRepository.update("a", input);
         counts("a", 4, 2);
         assertEquals(4, result.getSubmittedTalksAmount());
@@ -362,9 +360,7 @@ class TransactionalConferenceCountersTest {
 
     @Test
     void creatingConferenceIgnoresClientCounters() throws Exception {
-        Conference input = new Conference("a", "A", null);
-        input.setSubmittedTalksAmount(999);
-        input.setAcceptedTalksAmount(999);
+        Conference input = new Conference("a", "A", null).withIdAndCounters("a", 999, 999, 0, 0);
         conferenceRepository.create(input);
         counts("a", 0, 0);
     }

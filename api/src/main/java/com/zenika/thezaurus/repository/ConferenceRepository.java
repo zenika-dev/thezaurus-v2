@@ -70,19 +70,18 @@ public class ConferenceRepository {
     }
 
     public Conference create(Conference conference) throws ExecutionException, InterruptedException {
-        if (conference.getId() == null || conference.getId().isEmpty()) {
-            conference.setId(UUID.randomUUID().toString());
-        }
-        DocumentReference docRef = firestore.collection(getCollectionName()).document(conference.getId());
-        ConferenceCounters.ZERO.applyTo(conference);
-        Map<String, Object> payload = payload(conference);
+        String id = conference.id() == null || conference.id().isEmpty()
+                ? UUID.randomUUID().toString()
+                : conference.id();
+        Conference created = ConferenceCounters.ZERO.applyTo(id, conference);
+        DocumentReference docRef = firestore.collection(getCollectionName()).document(id);
+        Map<String, Object> payload = payload(created);
         ApiFuture<WriteResult> result = docRef.create(payload);
         result.get();
-        return conference;
+        return created;
     }
 
     public Conference update(String id, Conference conference) throws ExecutionException, InterruptedException {
-        conference.setId(id);
         DocumentReference reference = firestore.collection(getCollectionName()).document(id);
         return FirestoreTransactions.run(firestore, transaction -> {
             DocumentSnapshot existing = transaction.get(reference).get();
@@ -92,11 +91,11 @@ public class ConferenceRepository {
             }
             var counts = ConferenceCounters.read(
                     transaction, existing, firestore.collection(FirestoreCollections.talks(collectionPrefix)), id);
-            counts.applyTo(conference);
-            Map<String, Object> payload = payload(conference);
+            Conference updated = counts.applyTo(id, conference);
+            Map<String, Object> payload = payload(updated);
             payload.putAll(counts.fields());
             transaction.set(reference, payload);
-            return conference;
+            return updated;
         });
     }
 

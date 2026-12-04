@@ -37,11 +37,13 @@ final class ConferenceCounters {
             return equals(ZERO);
         }
 
-        void applyTo(Conference conference) {
-            conference.setSubmittedTalksAmount(Math.toIntExact(submitted()));
-            conference.setAcceptedTalksAmount(Math.toIntExact(accepted()));
-            conference.setPendingTalksAmount(Math.toIntExact(pending()));
-            conference.setRejectedTalksAmount(Math.toIntExact(rejected()));
+        Conference applyTo(String id, Conference conference) {
+            return conference.withIdAndCounters(
+                    id,
+                    Math.toIntExact(submitted()),
+                    Math.toIntExact(accepted),
+                    Math.toIntExact(pending),
+                    Math.toIntExact(rejected));
         }
 
         Map<String, Object> fields() {

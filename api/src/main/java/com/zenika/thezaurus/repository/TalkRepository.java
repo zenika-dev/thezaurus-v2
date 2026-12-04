@@ -318,7 +318,7 @@ public class TalkRepository {
                     var update = prepared.get();
                     updates.add(update);
                     if (current != null && entry.getKey().equals(newId)) {
-                        update.counts().applyTo(current);
+                        current = update.counts().applyTo(current.id(), current);
                     }
                 }
             }

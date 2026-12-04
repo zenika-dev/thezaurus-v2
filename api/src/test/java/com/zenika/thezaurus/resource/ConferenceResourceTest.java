@@ -52,9 +52,7 @@ public class ConferenceResourceTest {
 
     @Test
     public void testListWithStatistics() throws Exception {
-        Conference conference = new Conference("1", "Titre", null);
-        conference.setSubmittedTalksAmount(4);
-        conference.setAcceptedTalksAmount(2);
+        Conference conference = new Conference("1", "Titre", null).withIdAndCounters("1", 4, 2, 0, 0);
         Mockito.when(service.findAll()).thenReturn(java.util.List.of(conference));
         given().when()
                 .get("/conferences")
@@ -66,12 +64,36 @@ public class ConferenceResourceTest {
 
     @Test
     public void testCreate() throws Exception {
-        Conference input = new Conference(null, "New Conf", ConferencePeriod.singleDay("2026-03-12"));
-        input.setType(ConferenceType.TECHNIQUE);
-        input.setReach(ConferenceReach.NATIONALE);
-        Conference created = new Conference("new-id", "New Conf", ConferencePeriod.singleDay("2026-03-12"));
-        created.setType(ConferenceType.TECHNIQUE);
-        created.setReach(ConferenceReach.NATIONALE);
+        Conference input = new Conference(
+                null,
+                "New Conf",
+                ConferencePeriod.singleDay("2026-03-12"),
+                null,
+                null,
+                null,
+                0,
+                0,
+                0,
+                0,
+                null,
+                null,
+                ConferenceType.TECHNIQUE,
+                ConferenceReach.NATIONALE);
+        Conference created = new Conference(
+                "new-id",
+                "New Conf",
+                ConferencePeriod.singleDay("2026-03-12"),
+                null,
+                null,
+                null,
+                0,
+                0,
+                0,
+                0,
+                null,
+                null,
+                ConferenceType.TECHNIQUE,
+                ConferenceReach.NATIONALE);
 
         Mockito.when(service.create(Mockito.any(Conference.class))).thenReturn(created);
 
@@ -126,8 +148,7 @@ public class ConferenceResourceTest {
         ArgumentCaptor<Conference> captor = ArgumentCaptor.forClass(Conference.class);
         Mockito.when(service.create(captor.capture())).thenAnswer(invocation -> {
             Conference c = invocation.getArgument(0);
-            c.setId("new-id");
-            return c;
+            return c.withIdAndCounters("new-id", 0, 0, 0, 0);
         });
 
         given().contentType(ContentType.JSON)
@@ -153,8 +174,7 @@ public class ConferenceResourceTest {
         ArgumentCaptor<Conference> captor = ArgumentCaptor.forClass(Conference.class);
         Mockito.when(service.create(captor.capture())).thenAnswer(invocation -> {
             Conference c = invocation.getArgument(0);
-            c.setId("new-id");
-            return c;
+            return c.withIdAndCounters("new-id", 0, 0, 0, 0);
         });
 
         given().contentType(ContentType.JSON)

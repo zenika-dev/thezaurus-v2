@@ -13,6 +13,7 @@ import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.WriteBatch;
 import com.google.cloud.firestore.WriteResult;
+import com.google.cloud.firestore.encoding.CustomClassMapper;
 import com.zenika.thezaurus.model.Conference;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,17 @@ public class ConferenceRepositoryTest {
         repository.firestore = firestore;
         repository.logger = Mockito.mock(Logger.class);
         repository.collectionPrefix = Optional.empty();
+    }
+
+    @Test
+    void firestoreReadsExistingConferencesWithMissingCounters() {
+        var conference = CustomClassMapper.convertToCustomClass(
+                Map.of("name", "Devoxx", "acceptedTalksAmount", 1L, "deleting", false), Conference.class, null);
+
+        assertEquals("Devoxx", conference.name());
+        assertEquals(1, conference.acceptedTalksAmount());
+        assertEquals(0, conference.pendingTalksAmount());
+        assertEquals(0, conference.rejectedTalksAmount());
     }
 
     @Test

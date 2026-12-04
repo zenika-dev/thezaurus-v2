@@ -13,9 +13,7 @@ class ConferenceServiceTest {
     void statisticsOnlyReadTheConferenceCatalogue() throws Exception {
         ConferenceService service = new ConferenceService();
         service.repository = mock(ConferenceRepository.class);
-        Conference conference = new Conference("a", "Conference", null);
-        conference.setSubmittedTalksAmount(4);
-        conference.setAcceptedTalksAmount(2);
+        Conference conference = new Conference("a", "Conference", null).withIdAndCounters("a", 4, 2, 0, 0);
         when(service.repository.findAll()).thenReturn(List.of(conference));
         assertEquals(List.of(conference), service.findAll());
         verify(service.repository).findAll();
