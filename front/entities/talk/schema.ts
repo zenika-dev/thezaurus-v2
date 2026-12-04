@@ -25,7 +25,7 @@ export const talkFormSchema = z.object({
       { message: "Un intervenant ne peut pas être ajouté en double" }
     ),
   office:      z.string().trim().min(1, "L'agence est requise"),
-  description: z.string().trim().min(1, "L'abstract est requis"),
+  description: z.string().refine(value => value.trim().length > 0, "L'abstract est requis"),
   format:      z.string().trim().min(1, "Le format est requis"),
   visibility:  z.enum(Visibility),
   language:    z.string(),

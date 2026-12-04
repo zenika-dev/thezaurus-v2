@@ -4,21 +4,9 @@ import { useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Divider from "@mui/material/Divider";
-import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
-import Tooltip from "@mui/material/Tooltip";
-import {
-  Bold,
-  Code,
-  FileCode,
-  Italic,
-  Link as LinkIcon,
-  List,
-  ListOrdered,
-  Quote,
-  Strikethrough,
-} from "lucide-react";
+import { MarkdownFormattingControls } from "@/shared/ui/MarkdownFormattingControls";
 import {
   LinkBubbleMenu,
   LinkBubbleMenuHandler,
@@ -200,71 +188,7 @@ function MarkdownTemplateEditor({
   return (
     <div className="border border-border rounded-lg overflow-hidden bg-surface">
       <div className="flex flex-wrap items-center gap-1 p-1.5 border-b border-border bg-surface-muted/40">
-        <Tooltip title="Gras (*texte*)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyWrap("*", "*", "texte en gras")} aria-label="Gras">
-              <Bold size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Italique (_texte_)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyWrap("_", "_", "texte en italique")} aria-label="Italique">
-              <Italic size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Barré (~texte~)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyWrap("~", "~", "texte barré")} aria-label="Barré">
-              <Strikethrough size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Divider orientation="vertical" flexItem className="mx-1" />
-        <Tooltip title="Code en ligne (`code`)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyWrap("`", "`", "code")} aria-label="Code">
-              <Code size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Bloc de code (```)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyWrap("```\n", "\n```", "bloc de code")} aria-label="Bloc de code">
-              <FileCode size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Citation (> citation)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyLinePrefix("> ", "citation")} aria-label="Citation">
-              <Quote size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Divider orientation="vertical" flexItem className="mx-1" />
-        <Tooltip title="Liste à puces (• élément)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyLinePrefix("• ", "élément")} aria-label="Liste à puces">
-              <List size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Liste numérotée (1. élément)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyLinePrefix("1. ", "élément")} aria-label="Liste numérotée">
-              <ListOrdered size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Lien (<url|texte>)">
-          <span>
-            <IconButton size="small" disabled={disabled} onClick={() => applyWrap("<https://|", ">", "Libellé du lien")} aria-label="Insérer un lien">
-              <LinkIcon size={16} />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <MarkdownFormattingControls slack disabled={disabled} applyWrap={applyWrap} applyLinePrefix={applyLinePrefix} />
         <Divider orientation="vertical" flexItem className="mx-1" />
         <Select
           size="small"
