@@ -57,6 +57,7 @@ Pour recevoir les événements Slack et les commandes slash en local, Slack doit
 3. Mettez à jour votre application Slack :
    - **Slash Commands** (`/talk`) : URL fixée à `https://xxxx.ngrok-free.app/slack/events`
    - **Interactivity & Shortcuts** : URL fixée à `https://xxxx.ngrok-free.app/slack/events`
+   - **Interactivity & Shortcuts → Select Menus → Options Load URL** : même URL pour les sélecteurs de conférence et de format de `/talk`.
 
 > [!WARNING]
 > En version gratuite de ngrok, l'URL change à chaque redémarrage. Pensez à actualiser les URLs dans la console Slack API à chaque nouvelle session de test.

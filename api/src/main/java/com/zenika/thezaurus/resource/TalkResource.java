@@ -12,7 +12,6 @@ import com.zenika.thezaurus.model.Talk;
 import com.zenika.thezaurus.model.TalkFilter;
 import com.zenika.thezaurus.model.TalkFilterOptions;
 import com.zenika.thezaurus.model.TalkFilterQuery;
-import com.zenika.thezaurus.model.TalkFormat;
 import com.zenika.thezaurus.model.TalkReviewRequest;
 import com.zenika.thezaurus.model.TalkReviewResponse;
 import com.zenika.thezaurus.model.TalkSearchQuery;
@@ -226,9 +225,7 @@ public class TalkResource {
         if (!TalkService.canEdit(existing, identity)) {
             return RestResponse.status(RestResponse.Status.FORBIDDEN);
         }
-        if (talk == null
-                || (!TalkFormat.isSupported(talk.format())
-                        && !java.util.Objects.equals(talk.format(), existing.format()))) {
+        if (talk == null) {
             return RestResponse.status(RestResponse.Status.BAD_REQUEST);
         }
         Talk updated = service.update(id, talk);

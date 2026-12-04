@@ -8,6 +8,8 @@ import { Lock, Globe, Users, MapPin, Mic, Calendar, Bot,
   Link as LinkIcon, Play as PlayIcon, ExternalLink as ExternalLinkIcon } from "lucide-react";
 import { TalkStatus } from "@/shared/api";
 import { type TalkData, agencyLabels, talkStatusConfig } from "@/entities/talk";
+import { useTalkFormats } from "@/entities/talk-format";
+import { legacyFormatLabels } from "@/entities/talk/model";
 import { SpeakerChip } from "@/entities/user";
 import { isValidUrl } from "@/shared/lib";
 import { StatusTag } from "./TalkTags";
@@ -21,6 +23,9 @@ interface TalkReadOnlyDialogProps {
 
 /** Présentation historique de la fiche, sans action de modification. */
 export function TalkReadOnlyDialog({ talk, onClose, success }: TalkReadOnlyDialogProps) {
+  const { data: formats } = useTalkFormats();
+  const formatLabel = formats?.find(format => format.id === talk.format)?.label
+    ?? legacyFormatLabels[talk.format] ?? talk.format;
   return (
     <FormDialog open onClose={onClose} maxWidth="sm" fullWidth title={talk.title}
       headerAction={<StatusTag status={talk.status} />} cancelLabel="Fermer" actions={<><TalkVisualButton talk={talk} /><CopyDetailLinkButton path="/talks" parameter="talk" id={talk.id} /></>}>
@@ -77,6 +82,7 @@ export function TalkReadOnlyDialog({ talk, onClose, success }: TalkReadOnlyDialo
                 <Mic size={14} className="text-text-muted shrink-0" />
                 <span className="text-sm">{talk.conference?.name || "—"}</span>
               </div>
+              {formatLabel && <p className="text-sm">Format · {formatLabel}</p>}
             </div>
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-2">

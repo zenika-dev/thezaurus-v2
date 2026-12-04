@@ -5,9 +5,14 @@ import static com.slack.api.model.block.composition.BlockCompositions.*;
 import static com.slack.api.model.block.element.BlockElements.*;
 import static com.slack.api.model.view.Views.*;
 
+import com.slack.api.app_backend.interactive_components.response.Option;
 import com.slack.api.bolt.App;
+import com.slack.api.bolt.context.builtin.ActionContext;
+import com.slack.api.bolt.context.builtin.BlockSuggestionContext;
 import com.slack.api.bolt.context.builtin.SlashCommandContext;
 import com.slack.api.bolt.context.builtin.ViewSubmissionContext;
+import com.slack.api.bolt.request.builtin.BlockActionRequest;
+import com.slack.api.bolt.request.builtin.BlockSuggestionRequest;
 import com.slack.api.bolt.request.builtin.SlashCommandRequest;
 import com.slack.api.bolt.request.builtin.ViewSubmissionRequest;
 import com.slack.api.bolt.response.Response;
@@ -24,13 +29,18 @@ import com.zenika.thezaurus.model.Talk;
 import com.zenika.thezaurus.model.TalkStatus;
 import com.zenika.thezaurus.model.User;
 import com.zenika.thezaurus.model.Visibility;
+import com.zenika.thezaurus.repository.TalkFormatRepository;
+import com.zenika.thezaurus.service.ConferenceService;
 import com.zenika.thezaurus.service.TalkService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.WebApplicationException;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 import org.jboss.logging.Logger;
@@ -49,7 +59,9 @@ public class TalkCommand implements SlackCommand {
         STATUS("status_block", "status_input"),
         VISIBILITY("visibility_block", "visibility_input"),
         CONFERENCE("conference_block", "conference_input"),
-        DATE("date_block", "date_input");
+        DATE("date_block", "date_input"),
+        KNOWN_CONFERENCE("known_conference_block", "known_conference_input"),
+        FORMAT("talk_format_block", "talk_format_input");
 
         final String blockId;
         final String actionId;
@@ -62,15 +74,33 @@ public class TalkCommand implements SlackCommand {
 
     private record FormValues(Map<String, Map<String, ViewState.Value>> values) {
         private ViewState.Value valueOf(Field field) {
-            return values.get(field.blockId).get(field.actionId);
+            return values.getOrDefault(field.blockId, Map.of()).get(field.actionId);
         }
 
         String text(Field field) {
-            return valueOf(field).getValue();
+            var value = valueOf(field);
+            return value == null ? null : value.getValue();
         }
 
         String selectedOption(Field field) {
-            return valueOf(field).getSelectedOption().getValue();
+            return selected(valueOf(field));
+        }
+
+        String formatBlockId() {
+            return values.keySet().stream()
+                    .filter(key -> key.startsWith(Field.FORMAT.blockId))
+                    .findFirst()
+                    .orElse(Field.FORMAT.blockId);
+        }
+
+        String format() {
+            return selected(values.getOrDefault(formatBlockId(), Map.of()).get(Field.FORMAT.actionId));
+        }
+
+        private static String selected(ViewState.Value value) {
+            return value == null || value.getSelectedOption() == null
+                    ? null
+                    : value.getSelectedOption().getValue();
         }
 
         List<String> selectedUsers(Field field) {
@@ -89,11 +119,47 @@ public class TalkCommand implements SlackCommand {
     TalkService service;
 
     @Inject
+    TalkFormatRepository formats;
+
+    @Inject
+    ConferenceService conferences;
+
+    @Inject
     com.zenika.thezaurus.repository.UserRepository userRepository;
 
     public void register(App app) {
         app.command(TALK_COMMAND, this::command);
         app.viewSubmission("talk-submission-modal", this::talkSubmission);
+        app.blockSuggestion(
+                Field.KNOWN_CONFERENCE.actionId,
+                (request, context) -> handleInteraction(
+                        () -> conferenceOptions(request, context),
+                        () -> context.ack(response -> response.options(List.of()))));
+        app.blockSuggestion(
+                Field.FORMAT.actionId,
+                (request, context) -> handleInteraction(
+                        () -> formatOptions(request, context),
+                        () -> context.ack(response -> response.options(List.of()))));
+        app.blockAction(
+                Field.KNOWN_CONFERENCE.actionId,
+                (request, context) -> handleInteraction(() -> conferenceChanged(request, context), context::ack));
+    }
+
+    @FunctionalInterface
+    private interface Interaction {
+        Response run() throws ExecutionException, InterruptedException, SlackApiException, IOException;
+    }
+
+    private Response handleInteraction(Interaction interaction, java.util.function.Supplier<Response> fallback) {
+        try {
+            return interaction.run();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            logger.warn("Interaction Slack interrompue.", exception);
+        } catch (ExecutionException | SlackApiException | IOException exception) {
+            logger.error("Impossible de charger les choix du formulaire Slack.", exception);
+        }
+        return fallback.get();
     }
 
     public Response command(SlashCommandRequest request, SlashCommandContext context)
@@ -112,7 +178,9 @@ public class TalkCommand implements SlackCommand {
                         descriptionBlock(),
                         statusBlock(),
                         visibilityBlock(),
+                        knownConferenceBlock(),
                         conferenceBlock(),
+                        formatBlock(Field.FORMAT.blockId, false),
                         dateBlock())));
 
         context.client().viewsOpen(r -> r.triggerId(triggerId).view(modalView));
@@ -178,12 +246,104 @@ public class TalkCommand implements SlackCommand {
                 .label(plainText("Visibilité")));
     }
 
+    private InputBlock knownConferenceBlock() {
+        return input(i -> i.blockId(Field.KNOWN_CONFERENCE.blockId)
+                .optional(true)
+                .dispatchAction(true)
+                .element(externalSelect(s -> s.actionId(Field.KNOWN_CONFERENCE.actionId)
+                        .minQueryLength(0)
+                        .placeholder(plainText("Rechercher une conférence"))))
+                .label(plainText("Conférence référencée")));
+    }
+
+    private InputBlock formatBlock(String blockId, boolean cleared) {
+        return input(i -> i.blockId(blockId)
+                .element(externalSelect(s -> s.actionId(Field.FORMAT.actionId)
+                        .minQueryLength(0)
+                        .placeholder(plainText("Choisir un format"))))
+                .label(plainText("Format"))
+                .hint(cleared ? plainText("Le format précédent n’est pas accepté par cette conférence.") : null));
+    }
+
+    private Response conferenceOptions(BlockSuggestionRequest request, BlockSuggestionContext context)
+            throws ExecutionException, InterruptedException {
+        var query = searchText(request.getPayload().getValue());
+        var options = conferences.findAll().stream()
+                .filter(conference -> searchText(conference.name()).contains(query))
+                .limit(100)
+                .map(conference -> new Option(plainText(limitLabel(conference.name())), conference.id()))
+                .toList();
+        return context.ack(response -> response.options(options));
+    }
+
+    private Response formatOptions(BlockSuggestionRequest request, BlockSuggestionContext context)
+            throws ExecutionException, InterruptedException {
+        var payload = request.getPayload();
+        var view = payload.getView();
+        String conferenceId = view == null ? null : view.getPrivateMetadata();
+        var query = searchText(payload.getValue());
+        var options = eligibleFormats(conferenceId).stream()
+                .filter(format -> searchText(format.label()).contains(query))
+                .limit(100)
+                .map(format -> new Option(plainText(format.label()), format.id()))
+                .toList();
+        return context.ack(response -> response.options(options));
+    }
+
+    private List<com.zenika.thezaurus.model.TalkFormat> eligibleFormats(String conferenceId)
+            throws ExecutionException, InterruptedException {
+        var conference = conferenceId == null || conferenceId.isBlank() ? null : conferences.findById(conferenceId);
+        return TalkFormatRepository.eligible(
+                formats.findAll(), conference == null ? List.of() : conference.acceptedFormatIds());
+    }
+
+    private Response conferenceChanged(BlockActionRequest request, ActionContext context)
+            throws ExecutionException, InterruptedException, SlackApiException, IOException {
+        var payload = request.getPayload();
+        var view = payload.getView();
+        var action = payload.getActions().getFirst();
+        String conferenceId = action.getSelectedOption() == null
+                ? ""
+                : action.getSelectedOption().getValue();
+        ViewState state = payload.getState() != null ? payload.getState() : view.getState();
+        var values = new FormValues(state == null || state.getValues() == null ? Map.of() : state.getValues());
+        String format = values.format();
+        boolean clear = format != null && eligibleFormats(conferenceId).stream().noneMatch(f -> f.id().equals(format));
+        var blocks = view.getBlocks().stream()
+                .map(block -> clear
+                                && block instanceof InputBlock input
+                                && input.getBlockId().startsWith(Field.FORMAT.blockId)
+                        ? formatBlock(Field.FORMAT.blockId + "-" + UUID.randomUUID(), true)
+                        : block)
+                .toList();
+        var updated = view(v -> v.type("modal")
+                .callbackId(view.getCallbackId())
+                .title(view.getTitle())
+                .submit(view.getSubmit())
+                .close(view.getClose())
+                .blocks(blocks)
+                .privateMetadata(conferenceId));
+        var result = context.client()
+                .viewsUpdate(update ->
+                        update.viewId(view.getId()).hash(view.getHash()).view(updated));
+        if (!result.isOk()) logger.warnf("Impossible d’actualiser le formulaire Talk Slack : %s", result.getError());
+        return context.ack();
+    }
+
+    private static String searchText(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT);
+    }
+
+    private static String limitLabel(String label) {
+        return label.substring(0, Math.min(75, label.length()));
+    }
+
     private InputBlock conferenceBlock() {
         return input(i -> i.blockId(Field.CONFERENCE.blockId)
                 .optional(true)
                 .element(plainTextInput(ti -> ti.actionId(Field.CONFERENCE.actionId)
                         .placeholder(plainText("Ex: Devoxx France, Sunny Tech..."))))
-                .label(plainText("Conférence cible")));
+                .label(plainText("Nom libre si la conférence est absente")));
     }
 
     private InputBlock dateBlock() {
@@ -204,6 +364,11 @@ public class TalkCommand implements SlackCommand {
         TalkStatus status = TalkStatus.valueOf(form.selectedOption(Field.STATUS));
         Visibility visibility = Visibility.valueOf(form.selectedOption(Field.VISIBILITY));
         String conferenceName = form.text(Field.CONFERENCE);
+        String conferenceId = form.selectedOption(Field.KNOWN_CONFERENCE);
+        String format = form.format();
+        if (format == null) {
+            return ctx.ackWithErrors(Map.of(form.formatBlockId(), "Choisissez un format de talk."));
+        }
         String conferenceDate = form.selectedDate(Field.DATE);
 
         List<String> speakerIds = form.selectedUsers(Field.SPEAKERS);
@@ -217,19 +382,26 @@ public class TalkCommand implements SlackCommand {
         }
         List<User> speakers = getSpeakers(ctx, speakerIds);
 
-        Talk talk = new Talk(title, description, speakers, office, status, visibility);
+        Talk talk = new Talk(title, description, speakers, office, status, visibility).withFormat(format);
         if (conferenceDate != null && !conferenceDate.isBlank()) {
             talk = talk.withDate(conferenceDate);
         }
-        if ((conferenceName != null && !conferenceName.isBlank()) || conferenceDate != null) {
+        if (conferenceId != null || (conferenceName != null && !conferenceName.isBlank()) || conferenceDate != null) {
             talk = talk.withConference(
-                    new Conference(null, conferenceName, ConferencePeriod.singleDay(conferenceDate)));
+                    new Conference(conferenceId, conferenceName, ConferencePeriod.singleDay(conferenceDate)));
         }
 
         try {
             service.create(talk);
-        } catch (ExecutionException | InterruptedException e) {
-            return ctx.ackWithErrors(Map.of("Error", e.toString()));
+        } catch (WebApplicationException e) {
+            String blockId = e.getResponse().getStatus() == 409 ? Field.KNOWN_CONFERENCE.blockId : form.formatBlockId();
+            return ctx.ackWithErrors(Map.of(blockId, e.getMessage()));
+        } catch (ExecutionException e) {
+            logger.error("Slack talk creation failed", e);
+            return ctx.ackWithErrors(Map.of(form.formatBlockId(), "Impossible d’enregistrer le talk. Réessayez."));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return ctx.ackWithErrors(Map.of(form.formatBlockId(), "L’enregistrement a été interrompu."));
         }
 
         return ctx.ack();

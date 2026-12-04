@@ -16,6 +16,7 @@ describe("Talks TablePagination", () => {
   it("affiche la pagination et réagit au changement de page et de taille de page", async () => {
     let requestedUrl = "";
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (new URL(url, "http://localhost").pathname.endsWith("/talk-formats")) return Response.json([]);
       requestedUrl = url;
       return Response.json({
         items: [

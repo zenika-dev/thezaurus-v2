@@ -1300,6 +1300,54 @@
         } ]
       }
     },
+    "/conferences/{id}/talk-formats" : {
+      "put" : {
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FormatSelection"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Conference"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "summary" : "Configure Formats",
+        "tags" : [ "Conference Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN", "DT" ]
+        } ]
+      }
+    },
     "/events" : {
       "get" : {
         "parameters" : [ {
@@ -1544,6 +1592,200 @@
         },
         "summary" : "Status",
         "tags" : [ "App Status Resource" ]
+      }
+    },
+    "/talk-formats" : {
+      "get" : {
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TalkFormat"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "summary" : "List",
+        "tags" : [ "Talk Format Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN", "DT", "CONSULTANT" ]
+        } ]
+      },
+      "post" : {
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Draft"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TalkFormat"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "summary" : "Create",
+        "tags" : [ "Talk Format Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN" ]
+        } ]
+      }
+    },
+    "/talk-formats/usage" : {
+      "get" : {
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Entry"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "summary" : "Usage",
+        "tags" : [ "Talk Format Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN" ]
+        } ]
+      }
+    },
+    "/talk-formats/{id}" : {
+      "put" : {
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Draft"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TalkFormat"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "summary" : "Update",
+        "tags" : [ "Talk Format Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN" ]
+        } ]
+      }
+    },
+    "/talk-formats/{id}/state" : {
+      "put" : {
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FormatState"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TalkFormat"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "summary" : "Update State",
+        "tags" : [ "Talk Format Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN" ]
+        } ]
       }
     },
     "/talks" : {
@@ -2079,6 +2321,12 @@
           },
           "reach" : {
             "$ref" : "#/components/schemas/ConferenceReach"
+          },
+          "acceptedFormatIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         },
         "required" : [ "name" ]
@@ -2149,6 +2397,32 @@
       "DatePrecision" : {
         "type" : "string",
         "enum" : [ "DAY", "MONTH" ]
+      },
+      "Draft" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "$ref" : "#/components/schemas/Scope"
+          },
+          "archived" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "Entry" : {
+        "type" : "object",
+        "properties" : {
+          "format" : {
+            "$ref" : "#/components/schemas/TalkFormat"
+          },
+          "talkCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
       },
       "ErrorResponse" : {
         "type" : "object",
@@ -2256,6 +2530,29 @@
           "external" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "FormatSelection" : {
+        "type" : "object",
+        "properties" : {
+          "formatIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "newReservedLabel" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FormatState" : {
+        "type" : "object",
+        "required" : [ "archived" ],
+        "properties" : {
+          "archived" : {
+            "type" : "boolean"
           }
         }
       },
@@ -2554,6 +2851,10 @@
           }
         }
       },
+      "Scope" : {
+        "type" : "string",
+        "enum" : [ "DEFAULT", "CONFERENCE_ONLY" ]
+      },
       "Speaker" : {
         "type" : "object",
         "properties" : {
@@ -2601,12 +2902,6 @@
           },
           "format" : {
             "type" : "string",
-            "anyOf" : [ {
-              "$ref" : "#/components/schemas/TalkFormat"
-            }, {
-              "type" : "string"
-            } ],
-            "description" : "Format proposé par TalkFormat, ou ancienne valeur conservée sans modification",
             "pattern" : "\\S"
           },
           "date" : {
@@ -2673,8 +2968,21 @@
         }
       },
       "TalkFormat" : {
-        "type" : "string",
-        "enum" : [ "quicky", "conference", "workshop" ]
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "$ref" : "#/components/schemas/Scope"
+          },
+          "archived" : {
+            "type" : "boolean"
+          }
+        }
       },
       "TalkResponse" : {
         "type" : "object",
@@ -2707,12 +3015,7 @@
             "$ref" : "#/components/schemas/Visibility"
           },
           "format" : {
-            "type" : "string",
-            "anyOf" : [ {
-              "$ref" : "#/components/schemas/TalkFormat"
-            }, {
-              "type" : "string"
-            } ]
+            "type" : "string"
           },
           "date" : {
             "type" : "string"

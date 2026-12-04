@@ -719,6 +719,9 @@ public class TalkRepository {
         }
     }
 
+    @Inject
+    TalkFormatRepository formats;
+
     public Talk create(Talk talk) throws ExecutionException, InterruptedException {
         talk = talk.withFeedbackReminderSent(false);
         if (talk.id() == null || talk.id().isEmpty()) {
@@ -780,6 +783,25 @@ public class TalkRepository {
                     && !selected.name().isBlank()) {
                 storedConference = Map.of("name", selected.name().trim());
                 current = new Conference(null, selected.name().trim(), null);
+            }
+            boolean unchangedFormat = stored != null
+                    && Objects.equals(oldId, newId)
+                    && (newId != null
+                            || Objects.equals(
+                                    stored.get("conference.name"),
+                                    storedConference == null ? null : storedConference.get("name")))
+                    && Objects.equals(stored.getString("format"), talk.format());
+            boolean newDraftWithoutFormat = stored == null
+                    && talk.status() == TalkStatus.DRAFT
+                    && (talk.format() == null || talk.format().isBlank());
+            if (!unchangedFormat && !newDraftWithoutFormat) {
+                var selection = newId == null ? List.<String>of() : current.acceptedFormatIds();
+                boolean allowed = TalkFormatRepository.eligible(formats.read(transaction), selection).stream()
+                        .anyMatch(format -> format.id().equals(talk.format()));
+                if (!allowed) {
+                    throw new WebApplicationException(
+                            "Choisissez un format de talk disponible pour cette conférence.", 400);
+                }
             }
             if (oldId != null && !oldId.equals(newId)) {
                 DocumentReference oldReference = firestore

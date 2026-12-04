@@ -80,6 +80,7 @@ public class TalkCommandTest {
         values.put("description_block", Map.of("description_input", text("Une description")));
         values.put("status_block", Map.of("status_input", option("DRAFT")));
         values.put("visibility_block", Map.of("visibility_input", option("PUBLIC")));
+        values.put("talk_format_block", Map.of("talk_format_input", option("quicky")));
         values.put("conference_block", Map.of("conference_input", text(null)));
         values.put("date_block", Map.of("date_input", new ViewState.Value()));
 
@@ -100,6 +101,7 @@ public class TalkCommandTest {
         command.talkSubmission(submissionWithSpeakers(speakerIds), ctx);
         ArgumentCaptor<Talk> captor = ArgumentCaptor.forClass(Talk.class);
         Mockito.verify(service).create(captor.capture());
+        assertEquals("quicky", captor.getValue().format());
         return captor.getValue();
     }
 

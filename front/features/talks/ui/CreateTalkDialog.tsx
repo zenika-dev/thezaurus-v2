@@ -200,7 +200,7 @@ export function CreateTalkDialog({ open, onClose, onSubmit }: CreateTalkDialogPr
     if (field === "date") { setDate(next.date ?? ""); clearErrors("root"); }
   };
   return <>
-    <TalkFormDialog open={open} title="Nouveau Talk"
+    {open && <TalkFormDialog open={open} title="Nouveau Talk"
       description="Déclarez une nouvelle idée de talk ou soumission à une conférence."
       value={formValue} onChange={change} onClose={handleCancel} onSubmit={handleSubmit(onCreateTalk)}
       onReview={handleTriggerAssistantReview} assistantLoading={assistantLoading}
@@ -208,8 +208,8 @@ export function CreateTalkDialog({ open, onClose, onSubmit }: CreateTalkDialogPr
       errors={{ ...Object.fromEntries(Object.entries(errors).map(([key, error]) => [key, error?.message])),
         speakers: errors.speakers?.message ?? errors.speakers?.root?.message, date: errors.root?.message }}
       feedback={saveError && <Alert severity="error">{saveError}</Alert>}
-      secondaryActions={<Button variant="outlined" disabled={saving} onClick={handleSaveDraft}
-        className="text-[#bbb]! border-[#ddd]!">Sauvegarder en brouillon</Button>} />
+      secondaryActions={formatBlocked => <Button variant="outlined" disabled={saving || formatBlocked} onClick={handleSaveDraft}
+        className="text-[#bbb]! border-[#ddd]!">Sauvegarder en brouillon</Button>} />}
     <TalkAssistantDialog open={assistantDialogOpen} loading={assistantLoading} error={error}
       title={getValues().title} abstract={getValues().description} assistantReviewResult={assistantResult}
       onClose={() => setAssistantDialogOpen(false)} onApply={handleApplyAssistantSuggestions} />

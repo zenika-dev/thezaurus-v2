@@ -30,6 +30,7 @@ settings:
   interactivity:
     is_enabled: true
     request_url: https://your-url.zenika.com/slack/events
+    message_menu_options_url: https://your-url.zenika.com/slack/events
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false

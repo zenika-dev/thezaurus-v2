@@ -65,6 +65,19 @@ public class ConferenceResource {
         return RestResponse.ok(updated);
     }
 
+    public record FormatSelection(List<String> formatIds, String newReservedLabel) {}
+
+    @PUT
+    @Path("/{id}/talk-formats")
+    @RolesAllowed({Role.Names.ADMIN, Role.Names.DT})
+    public Conference configureFormats(@PathParam("id") String id, FormatSelection selection)
+            throws ExecutionException, InterruptedException {
+        if (selection == null || selection.formatIds() == null) {
+            throw new jakarta.ws.rs.WebApplicationException("Une sélection est requise.", 400);
+        }
+        return service.configureFormats(id, selection.formatIds(), selection.newReservedLabel());
+    }
+
     private boolean isTypeOrReachMissing(Conference conference) {
         return conference.type() == null || conference.reach() == null;
     }

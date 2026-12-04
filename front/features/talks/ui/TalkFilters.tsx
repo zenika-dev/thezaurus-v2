@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { conferenceApi, formatConferenceDate } from "@/entities/conference";
-import { SpeakerAutocomplete, talkApi, agencyLabels, formatLabels, languageLabels, talkStatusConfig, visibilityLabels } from "@/entities/talk";
+import { SpeakerAutocomplete, talkApi, agencyLabels, languageLabels, talkStatusConfig, visibilityLabels } from "@/entities/talk";
+import { useTalkFormats } from "@/entities/talk-format";
 import { normalizeText } from "@/entities/user";
 import { legacyFormatLabels } from "@/entities/talk/model";
 import { queryKeys } from "@/shared/api";
@@ -70,6 +71,15 @@ function StoredChoices({ values, onChange, label, optionKey, labels }: {
   </>;
 }
 
+function FormatChoices({ values, onChange }: { values: string[]; onChange: (values: string[]) => void }) {
+  const { data = [] } = useTalkFormats();
+  const labels = {
+    ...legacyFormatLabels,
+    ...Object.fromEntries(data.map(format => [format.id, format.label])),
+  };
+  return <StoredChoices label="Format" optionKey="formats" labels={labels} values={values} onChange={onChange} />;
+}
+
 function speakerKey(speaker: { email?: string | null; name: string }) {
   const email = speaker.email?.trim();
   return email ? `email:${email.toLowerCase()}` : `name:${normalizeText(speaker.name.trim())}`;
@@ -116,7 +126,7 @@ const fields: FilterField[] = [
     options: choices({ SUBMITTED: "Soumis", ACCEPTED: "Accepté", REJECTED: "Refusé" }) },
   { value: "visibility", label: "Visibilité", kind: "choice", options: choices(visibilityLabels) },
   { value: "format", label: "Format", kind: "custom",
-    control: (values, onChange) => <StoredChoices label="Format" optionKey="formats" labels={{ ...legacyFormatLabels, ...formatLabels }} values={values} onChange={onChange} /> },
+    control: (values, onChange) => <FormatChoices values={values} onChange={onChange} /> },
   { value: "date", label: "Date", kind: "date", optional: true },
   { value: "language", label: "Langue", kind: "custom", optional: true,
     control: (values, onChange) => <StoredChoices label="Langue" optionKey="languages" labels={languageLabels} values={values} onChange={onChange} /> },
