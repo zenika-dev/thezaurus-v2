@@ -269,9 +269,9 @@ public class TalkCommand implements SlackCommand {
             throws ExecutionException, InterruptedException {
         var query = searchText(request.getPayload().getValue());
         var options = conferences.findAll().stream()
-                .filter(conference -> searchText(conference.getName()).contains(query))
+                .filter(conference -> searchText(conference.name()).contains(query))
                 .limit(100)
-                .map(conference -> new Option(plainText(limitLabel(conference.getName())), conference.getId()))
+                .map(conference -> new Option(plainText(limitLabel(conference.name())), conference.id()))
                 .toList();
         return context.ack(response -> response.options(options));
     }
