@@ -1740,6 +1740,54 @@
         } ]
       }
     },
+    "/talk-formats/{id}/state" : {
+      "put" : {
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FormatState"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TalkFormat"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "summary" : "Update State",
+        "tags" : [ "Talk Format Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ "ADMIN" ]
+        } ]
+      }
+    },
     "/talks" : {
       "get" : {
         "parameters" : [ {
@@ -2496,6 +2544,15 @@
           },
           "newReservedLabel" : {
             "type" : "string"
+          }
+        }
+      },
+      "FormatState" : {
+        "type" : "object",
+        "required" : [ "archived" ],
+        "properties" : {
+          "archived" : {
+            "type" : "boolean"
           }
         }
       },

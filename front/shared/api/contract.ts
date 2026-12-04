@@ -34,6 +34,7 @@ export type BackendEventsDashboard = Schemas["EventsDashboard"];
 export type BackendEventsTotals = Schemas["EventsTotals"];
 export type BackendEventTypeSummary = Schemas["EventTypeSummary"];
 export type BackendFormatSelection = Schemas["FormatSelection"];
+export type BackendFormatState = Schemas["FormatState"];
 export type BackendGooglePhotoSync = Schemas["GooglePhotoSync"];
 export type BackendLocation = Schemas["Location"];
 export type BackendMessageTemplateDefinition = Schemas["MessageTemplateDefinition"];

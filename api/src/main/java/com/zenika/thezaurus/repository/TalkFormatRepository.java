@@ -101,6 +101,21 @@ public class TalkFormatRepository {
         });
     }
 
+    public TalkFormat setArchived(String id, boolean archived) throws ExecutionException, InterruptedException {
+        return FirestoreTransactions.run(firestore, transaction -> {
+            List<TalkFormat> formats = read(transaction);
+            TalkFormat current = formats.stream()
+                    .filter(format -> format.id().equals(id))
+                    .findFirst()
+                    .orElseThrow(() -> new WebApplicationException("Format introuvable.", 404));
+            if (current.archived() == archived) return current;
+
+            TalkFormat updated = new TalkFormat(current.id(), current.label(), current.scope(), archived);
+            write(transaction, formats, updated);
+            return updated;
+        });
+    }
+
     TalkFormat change(List<TalkFormat> formats, String id, String label, Scope scope, boolean archived) {
         if (label == null || label.isBlank() || label.strip().length() > 75 || scope == null) {
             throw new WebApplicationException("Le libellé et la portée sont requis (75 caractères maximum).", 400);

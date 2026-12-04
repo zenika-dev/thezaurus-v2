@@ -6,6 +6,7 @@ import com.zenika.thezaurus.model.TalkFormat.Scope;
 import com.zenika.thezaurus.repository.TalkFormatRepository;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -28,6 +29,8 @@ public class TalkFormatResource {
     TalkFormatRepository formats;
 
     public record Draft(String label, Scope scope, boolean archived) {}
+
+    public record FormatState(@NotNull Boolean archived) {}
 
     public record Entry(TalkFormat format, long talkCount) {}
 
@@ -59,5 +62,13 @@ public class TalkFormatResource {
     public TalkFormat update(@PathParam("id") String id, @NotNull Draft draft)
             throws ExecutionException, InterruptedException {
         return formats.save(id, draft.label(), draft.scope(), draft.archived());
+    }
+
+    @PUT
+    @Path("/{id}/state")
+    @RolesAllowed(Role.Names.ADMIN)
+    public TalkFormat updateState(@PathParam("id") String id, @Valid @NotNull FormatState state)
+            throws ExecutionException, InterruptedException {
+        return formats.setArchived(id, state.archived());
     }
 }

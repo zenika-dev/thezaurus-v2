@@ -3,8 +3,8 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { Alert, IconButton, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip } from "@mui/material";
-import { Pencil, Plus } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Archive, ArchiveRestore, Pencil, Plus } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FilterCriterion } from "@/shared/api/filter-criteria";
 import { Badge, CreateButton, FormDialog, PageHeader, Surface } from "@/shared/ui";
 import { statusTones } from "@/shared/lib/status-tones";
@@ -35,6 +35,16 @@ export function TalkFormatsSection() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const formId = useId();
+  const changeState = useMutation({
+    mutationFn: (format: TalkFormat) => formatRequest<TalkFormat>(
+      `/talk-formats/${encodeURIComponent(format.id)}/state`, "PUT", { archived: !format.archived },
+    ),
+    onSuccess: updated => {
+      client.setQueryData<FormatUsage[]>(formatUsageQueryKey, current => current?.map(entry =>
+        entry.format.id === updated.id ? { ...entry, format: updated } : entry));
+      return client.invalidateQueries({ queryKey: formatQueryKey });
+    },
+  });
 
   function open(format?: TalkFormat) {
     setError("");
@@ -72,6 +82,7 @@ export function TalkFormatsSection() {
       <Plus size={16} /> Ajouter un format
     </CreateButton>} />
     {isError && <Alert severity="error">Impossible de charger les formats de talk.</Alert>}
+    {changeState.isError && <Alert severity="error">Impossible de modifier l’état du format. Réessayez.</Alert>}
     <Surface className="overflow-x-auto">
       <Table aria-label="Formats de talk">
         <TableHead><TableRow>
@@ -89,12 +100,20 @@ export function TalkFormatsSection() {
               href={formatTalksHref(format.id)}>
               {talkCount} talk{talkCount > 1 ? "s" : ""}
             </Link></TableCell>
-            <TableCell>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>
               <Tooltip title="Modifier le format" describeChild>
-                <IconButton type="button" size="small"
+                <span><IconButton type="button" size="small"
+                  disabled={changeState.isPending}
                   aria-label={`Modifier le format : ${format.label}`} onClick={() => open(format)}>
                   <Pencil size={16} aria-hidden="true" />
-                </IconButton>
+                </IconButton></span>
+              </Tooltip>
+              <Tooltip title={format.archived ? "Réactiver le format" : "Archiver le format"} describeChild>
+                <span><IconButton type="button" size="small" disabled={changeState.isPending}
+                  aria-label={`${format.archived ? "Réactiver" : "Archiver"} le format : ${format.label}`}
+                  onClick={() => changeState.mutate(format)}>
+                  {format.archived ? <ArchiveRestore size={16} aria-hidden="true" /> : <Archive size={16} aria-hidden="true" />}
+                </IconButton></span>
               </Tooltip>
             </TableCell>
           </TableRow>)}
