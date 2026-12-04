@@ -31,17 +31,56 @@ public record Conference(
         rejectedTalksAmount = rejectedTalksAmount == null ? 0 : rejectedTalksAmount;
     }
 
-    public Conference(String id, String name, ConferencePeriod date, String cfpLink, Location location,
-            String cfpStatus, Integer submitted, Integer accepted, Integer pending, Integer rejected,
-            String cfpOpeningDate, String cfpClosingDate, ConferenceType type, ConferenceReach reach) {
-        this(id, name, date, cfpLink, location, cfpStatus, submitted, accepted, pending, rejected,
-                cfpOpeningDate, cfpClosingDate, type, reach, List.of());
+    public Conference(
+            String id,
+            String name,
+            ConferencePeriod date,
+            String cfpLink,
+            Location location,
+            String cfpStatus,
+            Integer submitted,
+            Integer accepted,
+            Integer pending,
+            Integer rejected,
+            String cfpOpeningDate,
+            String cfpClosingDate,
+            ConferenceType type,
+            ConferenceReach reach) {
+        this(
+                id,
+                name,
+                date,
+                cfpLink,
+                location,
+                cfpStatus,
+                submitted,
+                accepted,
+                pending,
+                rejected,
+                cfpOpeningDate,
+                cfpClosingDate,
+                type,
+                reach,
+                List.of());
     }
 
     public Conference withAcceptedFormatIds(List<String> selection) {
-        return new Conference(id, name, date, cfpLink, location, cfpStatus, submittedTalksAmount,
-                acceptedTalksAmount, pendingTalksAmount, rejectedTalksAmount, cfpOpeningDate, cfpClosingDate,
-                type, reach, selection);
+        return new Conference(
+                id,
+                name,
+                date,
+                cfpLink,
+                location,
+                cfpStatus,
+                submittedTalksAmount,
+                acceptedTalksAmount,
+                pendingTalksAmount,
+                rejectedTalksAmount,
+                cfpOpeningDate,
+                cfpClosingDate,
+                type,
+                reach,
+                selection);
     }
 
     public Conference(String id, String name, ConferencePeriod date) {

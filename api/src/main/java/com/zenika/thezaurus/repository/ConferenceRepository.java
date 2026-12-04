@@ -135,8 +135,10 @@ public class ConferenceRepository {
             }
             var counts = ConferenceCounters.read(
                     transaction, existing, firestore.collection(FirestoreCollections.talks(collectionPrefix)), id);
-            Conference updated = counts.applyTo(id, conference.withAcceptedFormatIds(
-                    existing.toObject(Conference.class).acceptedFormatIds()));
+            Conference updated = counts.applyTo(
+                    id,
+                    conference.withAcceptedFormatIds(
+                            existing.toObject(Conference.class).acceptedFormatIds()));
             Map<String, Object> payload = payload(updated);
             payload.putAll(counts.fields());
             transaction.set(reference, payload);
