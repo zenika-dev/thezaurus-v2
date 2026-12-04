@@ -1605,7 +1605,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/PagedResultTalk"
+                  "$ref" : "#/components/schemas/PagedResultTalkResponse"
                 }
               }
             }
@@ -1670,7 +1670,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Talk"
+                  "$ref" : "#/components/schemas/TalkResponse"
                 }
               }
             }
@@ -1795,7 +1795,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Talk"
+                  "$ref" : "#/components/schemas/TalkResponse"
                 }
               }
             }
@@ -1831,7 +1831,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Talk"
+                  "$ref" : "#/components/schemas/TalkResponse"
                 }
               }
             }
@@ -2405,13 +2405,13 @@
           }
         }
       },
-      "PagedResultTalk" : {
+      "PagedResultTalkResponse" : {
         "type" : "object",
         "properties" : {
           "items" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Talk"
+              "$ref" : "#/components/schemas/TalkResponse"
             }
           },
           "total" : {
@@ -2675,6 +2675,73 @@
       "TalkFormat" : {
         "type" : "string",
         "enum" : [ "quicky", "conference", "workshop" ]
+      },
+      "TalkResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "speakers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/User"
+            }
+          },
+          "office" : {
+            "type" : "string"
+          },
+          "conference" : {
+            "$ref" : "#/components/schemas/Conference"
+          },
+          "status" : {
+            "$ref" : "#/components/schemas/TalkStatus"
+          },
+          "visibility" : {
+            "$ref" : "#/components/schemas/Visibility"
+          },
+          "format" : {
+            "type" : "string",
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/TalkFormat"
+            }, {
+              "type" : "string"
+            } ]
+          },
+          "date" : {
+            "type" : "string"
+          },
+          "language" : {
+            "type" : "string"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "slides" : {
+            "type" : "string"
+          },
+          "replay" : {
+            "type" : "string"
+          },
+          "audience" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "feedbackReminderSent" : {
+            "type" : "boolean"
+          },
+          "canEdit" : {
+            "type" : "boolean",
+            "readOnly" : true
+          }
+        },
+        "required" : [ "canEdit" ]
       },
       "TalkReviewRequest" : {
         "type" : "object",

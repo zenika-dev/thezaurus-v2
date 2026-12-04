@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { useDetailUrl } from "@/shared/lib/useDetailUrl";
 import { DetailUrlFeedback } from "@/shared/ui/DetailUrlFeedback";
 import { CopyDetailLinkButton } from "@/shared/ui/CopyDetailLinkButton";
-import { talkApi } from "@/entities/talk";
+import { talkApi, type TalkData } from "@/entities/talk";
 import { PaginationBar } from "@/shared/ui";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -15,7 +16,8 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { Surface } from "@/shared/ui";
-import { Eye } from "lucide-react";
+import { IconButton, Tooltip } from "@mui/material";
+import { Pencil } from "lucide-react";
 import { TalkStatus } from "@/shared/api";
 import { agencyLabels } from "@/entities/talk";
 import { SpeakerChip } from "@/entities/user";
@@ -32,6 +34,7 @@ const TalkDetailsDialog = dynamic(
 );
 
 export function TalkTable() {
+  const [editingTalkId, setEditingTalkId] = useState<string | null>(null);
   const mobile = useMediaQuery("(max-width: 767px)");
   const {
     page,
@@ -54,10 +57,20 @@ export function TalkTable() {
   const { talks, total, totalPages, updateTalk, deleteTalk } = useTalks(apiParams);
 
   const detail = useDetailUrl("talk", "talks", talks, talkApi.getTalk);
-  const { selected: selectedTalk, selectedId: selectedTalkId, select: setSelectedTalkId } = detail;
-
-  const handleUpdate = updateTalk;
-  const handleDelete = deleteTalk;
+  const editingTalk = talks.find(talk => talk.id === editingTalkId);
+  const edit = !detail.selectedId && !!editingTalk;
+  const closeDetails = () => {
+    setEditingTalkId(null);
+    if (detail.selectedId) detail.close();
+  };
+  const editButton = (talk: TalkData) => talk.canEdit && (
+    <Tooltip title="Modifier le talk" describeChild>
+      <IconButton type="button" aria-label={`Modifier le talk : ${talk.title}`}
+        size={mobile ? "medium" : "small"} onClick={() => setEditingTalkId(talk.id)}>
+        <Pencil size={16} aria-hidden="true" />
+      </IconButton>
+    </Tooltip>
+  );
 
   return (
     <div className="flex flex-col flex-1">
@@ -75,13 +88,16 @@ export function TalkTable() {
           <ul aria-label="Talks" className="list-none m-0 p-0 flex flex-col gap-3">
             {talks.map((talk) => (
               <Surface component="li" key={talk.id} className="p-4 min-w-0">
-                <Link
-                  href={detail.href(talk.id)}
-                  scroll={false}
-                  className="text-link underline font-medium cursor-pointer text-left bg-transparent border-0 p-0 wrap-anywhere"
-                >
-                  {talk.title}
-                </Link>
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={detail.href(talk.id)}
+                    scroll={false}
+                    className="text-link underline font-medium cursor-pointer text-left bg-transparent border-0 p-0 wrap-anywhere"
+                  >
+                    {talk.title}
+                  </Link>
+                  {editButton(talk)}
+                </div>
                 <div className="flex flex-wrap gap-2 mt-3">
                   <StatusTag status={talk.status} />
                   <VisibilityTag visibility={talk.visibility} />
@@ -174,18 +190,7 @@ export function TalkTable() {
                   <TableCell align="center">
                     <TalkVisualButton talk={talk} iconOnly />
                     <CopyDetailLinkButton path="/talks" parameter="talk" id={talk.id} iconOnly label={`Copier le lien vers le talk : ${talk.title}`} />
-                    {(talk.status === "ACCEPTED" || talk.status === "DONE") && (
-                      <Link
-                        href={detail.href(talk.id)}
-                        scroll={false}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs
-                          border border-border text-text bg-surface font-sans
-                          hover:bg-primary/10 hover:text-link transition-colors cursor-pointer"
-                      >
-                        <Eye size={12} />
-                        <span>Détail</span>
-                      </Link>
-                    )}
+                    {editButton(talk)}
                   </TableCell>
                 </TableRow>
               ))
@@ -205,13 +210,14 @@ export function TalkTable() {
         label="Talks par page :"
       />
 
-      <DetailUrlFeedback loading={detail.loading} error={detail.error} onClose={detail.close} onRetry={detail.retry} />
+      <DetailUrlFeedback loading={detail.loading} error={detail.error} onClose={closeDetails} onRetry={detail.retry} />
       <TalkDetailsDialog
-        talk={selectedTalk}
-        open={!!selectedTalkId}
-        onClose={() => setSelectedTalkId(null)}
-        onUpdate={handleUpdate}
-        onDelete={handleDelete}
+        talk={edit ? editingTalk : detail.selected}
+        open={edit || !!detail.selectedId}
+        edit={edit}
+        onClose={closeDetails}
+        onUpdate={updateTalk}
+        onDelete={deleteTalk}
       />
     </div>
   );

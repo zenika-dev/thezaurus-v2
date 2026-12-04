@@ -1,8 +1,9 @@
 import {
   apiFetch,
-  type BackendPagedResultTalk,
+  type BackendPagedResultTalkResponse,
   type BackendTalk,
   type BackendTalkFilterOptions,
+  type BackendTalkResponse,
   type BackendTalkReviewResponse,
   type PagedResult,
   type PaginationParams,
@@ -16,7 +17,7 @@ export class TalkReviewApiError extends Error {}
  * Ne fait que totaliser le payload : le contrat déclare tous les champs optionnels, faute
  * d'annotations `@Schema(required = true)` sur les modèles Java.
  */
-export function mapBackendToFrontend(t: BackendTalk): TalkData {
+export function mapBackendToFrontend(t: BackendTalkResponse): TalkData {
   return {
     id: t.id ?? "",
     title: t.title ?? "",
@@ -33,16 +34,25 @@ export function mapBackendToFrontend(t: BackendTalk): TalkData {
     slides: t.slides ?? "",
     replay: t.replay ?? "",
     audience: t.audience ?? null,
+    canEdit: t.canEdit === true,
   };
 }
 
-/**
- * Le modèle UI a exactement la forme du contrat. Le passage par `BackendTalk` n'existe que pour
- * le vérifier au compilateur — si le back renomme un champ, ça casse ici.
- */
 const toPayload = (t: TalkData): BackendTalk => ({
-  ...t,
+  id: t.id,
+  title: t.title,
+  description: t.description,
+  speakers: t.speakers,
+  office: t.office,
   conference: t.conference ?? undefined,
+  status: t.status,
+  visibility: t.visibility,
+  format: t.format,
+  date: t.date,
+  language: t.language,
+  notes: t.notes,
+  slides: t.slides,
+  replay: t.replay,
   audience: t.audience ?? undefined,
 });
 
@@ -69,7 +79,7 @@ export const talkApi = {
     const qs = searchParams.toString();
     const res = await apiFetch(`/talks${qs ? `?${qs}` : ""}`);
     if (!res.ok) throw new Error("Failed to fetch talks");
-    const data: BackendPagedResultTalk | BackendTalk[] = await res.json();
+    const data: BackendPagedResultTalkResponse | BackendTalkResponse[] = await res.json();
     if (Array.isArray(data)) {
       return {
         items: data.map(mapBackendToFrontend),

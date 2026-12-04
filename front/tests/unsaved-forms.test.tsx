@@ -85,13 +85,47 @@ it("blocks dismissal during article saving and closes directly after success", a
   Reflect.deleteProperty(window, "navigation");
 });
 
+const existingTalk = {
+  id: "local", title: "Titre enregistré", description: "Description", speakers: [{ name: "Alice" }],
+  office: "nantes", format: "conference", visibility: "PRIVATE", language: "francais",
+  notes: "", status: "DRAFT", conference: null, date: "",
+} as const;
+
+it.each([
+  { edit: undefined, canEdit: true },
+  { edit: true, canEdit: false },
+])("keeps talk details read-only when edit is $edit and canEdit is $canEdit", ({ edit, canEdit }) => {
+  render(<SessionProvider session={{ user: { name: "Alice", roles: ["ADMIN"] }, expires: "2099-01-01" }}>
+    <TalkDetailsDialog open edit={edit} talk={{ ...existingTalk, speakers: [...existingTalk.speakers], canEdit }}
+      onClose={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} />
+  </SessionProvider>);
+  expect(screen.getByRole("dialog")).toHaveTextContent(existingTalk.title);
+  expect(screen.queryByRole("button", { name: "Enregistrer" })).not.toBeInTheDocument();
+});
+
+it("warns a consultant who removes themselves from an editable talk", () => {
+  const talk = { ...existingTalk, canEdit: true, speakers: [
+    { name: "Alice", email: "ALICE@zenika.com" },
+    { name: "Bob", email: "bob@zenika.com" },
+  ] };
+  render(<SessionProvider session={{ user: { email: "alice@zenika.com", roles: ["CONSULTANT"] }, expires: "2099-01-01" }}>
+    <QueryClientProvider client={new QueryClient()}>
+      <TalkDetailsDialog open edit talk={talk} onClose={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} />
+    </QueryClientProvider>
+  </SessionProvider>);
+  expect(screen.queryByText(/vous vous êtes retiré des speakers/)).not.toBeInTheDocument();
+  const speaker = screen.getByRole("button", { name: "ALICE@zenika.com" });
+  fireEvent.keyDown(speaker, { key: "Delete" });
+  fireEvent.keyUp(speaker, { key: "Delete" });
+  expect(screen.getByRole("alert")).toHaveTextContent(/vous vous êtes retiré des speakers/);
+});
+
 it("compares edited talk details with the saved talk, including reverted edits", () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   const close = vi.fn();
   render(<SessionProvider session={{ user: { name: "Alice", roles: ["ADMIN"] }, expires: "2099-01-01" }}>
-    <QueryClientProvider client={new QueryClient()}><TalkDetailsDialog open onClose={close} onUpdate={vi.fn()} onDelete={vi.fn()}
-      talk={{ id: "local", title: "Titre enregistré", description: "Description", speakers: [{ name: "Alice" }], office: "nantes",
-        format: "conference", visibility: "PRIVATE", language: "francais", notes: "", status: "DRAFT", conference: null, date: "" }} />
+    <QueryClientProvider client={new QueryClient()}><TalkDetailsDialog open edit onClose={close} onUpdate={vi.fn()} onDelete={vi.fn()}
+      talk={{ ...existingTalk, speakers: [...existingTalk.speakers], canEdit: true }} />
     </QueryClientProvider>
   </SessionProvider>);
   const title = screen.getByRole("textbox", { name: /Titre du talk/ });

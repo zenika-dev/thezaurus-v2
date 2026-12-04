@@ -2219,7 +2219,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["PagedResultTalk"];
+                        "application/json": components["schemas"]["PagedResultTalkResponse"];
                     };
                 };
                 /** @description Paramètres de recherche invalides */
@@ -2286,7 +2286,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Talk"];
+                        "application/json": components["schemas"]["TalkResponse"];
                     };
                 };
                 /** @description Bad Request */
@@ -2463,7 +2463,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Talk"];
+                        "application/json": components["schemas"]["TalkResponse"];
                     };
                 };
                 /** @description Not Authorized */
@@ -2504,7 +2504,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Talk"];
+                        "application/json": components["schemas"]["TalkResponse"];
                     };
                 };
                 /** @description Bad Request */
@@ -2825,8 +2825,8 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
-        PagedResultTalk: {
-            items?: components["schemas"]["Talk"][];
+        PagedResultTalkResponse: {
+            items?: components["schemas"]["TalkResponse"][];
             /** Format: int64 */
             total?: number;
             /** Format: int32 */
@@ -2910,6 +2910,26 @@ export interface components {
         };
         /** @enum {string} */
         TalkFormat: "quicky" | "conference" | "workshop";
+        TalkResponse: {
+            id?: string;
+            title?: string;
+            description?: string;
+            speakers?: components["schemas"]["User"][];
+            office?: string;
+            conference?: components["schemas"]["Conference"];
+            status?: components["schemas"]["TalkStatus"];
+            visibility?: components["schemas"]["Visibility"];
+            format?: string | components["schemas"]["TalkFormat"];
+            date?: string;
+            language?: string;
+            notes?: string;
+            slides?: string;
+            replay?: string;
+            /** Format: int32 */
+            audience?: number;
+            feedbackReminderSent?: boolean;
+            readonly canEdit: boolean;
+        };
         TalkReviewRequest: {
             title: string;
             abstract: string;
