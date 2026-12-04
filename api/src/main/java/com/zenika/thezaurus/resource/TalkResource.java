@@ -1,11 +1,21 @@
 package com.zenika.thezaurus.resource;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zenika.thezaurus.exception.ThezaurusException;
+import com.zenika.thezaurus.model.ErrorResponse;
 import com.zenika.thezaurus.model.PagedResult;
 import com.zenika.thezaurus.model.Role;
 import com.zenika.thezaurus.model.Talk;
+import com.zenika.thezaurus.model.TalkFilter;
+import com.zenika.thezaurus.model.TalkFilterOptions;
+import com.zenika.thezaurus.model.TalkFilterQuery;
 import com.zenika.thezaurus.model.TalkFormat;
 import com.zenika.thezaurus.model.TalkReviewRequest;
 import com.zenika.thezaurus.model.TalkReviewResponse;
+import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.model.TalkStatus;
 import com.zenika.thezaurus.service.TalkReviewService;
 import com.zenika.thezaurus.service.TalkService;
@@ -13,6 +23,7 @@ import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
@@ -26,8 +37,16 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutionException;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestResponse;
 
 @Path("/talks")
@@ -35,6 +54,10 @@ import org.jboss.resteasy.reactive.RestResponse;
 @Consumes(MediaType.APPLICATION_JSON)
 @RolesAllowed({Role.Names.ADMIN, Role.Names.DT, Role.Names.CONSULTANT})
 public class TalkResource {
+
+    private static final int MAX_FILTER_LENGTH = 3900;
+    private static final int MAX_FILTER_CRITERIA = 32;
+    private static final Logger LOG = Logger.getLogger(TalkResource.class);
 
     @Inject
     TalkService service;
@@ -45,14 +68,104 @@ public class TalkResource {
     @Inject
     SecurityIdentity identity;
 
+    @Inject
+    ObjectMapper objectMapper;
+
     @GET
+    @APIResponse(responseCode = "200", description = "OK")
+    @APIResponse(
+            responseCode = "400",
+            description = "Paramètres de recherche invalides",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(
+            responseCode = "500",
+            description = "Impossible de charger la liste des talks",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(
+            responseCode = "503",
+            description = "La liste des talks est temporairement indisponible",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     public PagedResult<Talk> list(
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("pageSize") @DefaultValue("10") int pageSize,
             @QueryParam("status") TalkStatus status,
-            @QueryParam("personal") @DefaultValue("false") boolean personal)
-            throws ExecutionException, InterruptedException {
-        return service.findPaged(page, pageSize, status, personal);
+            @QueryParam("personal") @DefaultValue("false") boolean personal,
+            @QueryParam("q") @Size(max = 200) String searchQuery,
+            @QueryParam("office") String office,
+            @org.eclipse.microprofile.openapi.annotations.parameters.Parameter(
+                            description = """
+                                    URL-encoded JSON array of up to 32 criteria. Each object has a string field, \
+                                    a string operator and a values array of strings. Empty values are used with present and missing. \
+                                    Criteria are combined with AND; oneOf values are combined with OR. \
+                                    The combined URL-encoded q and filters parameters are limited to 3900 characters, including their names. \
+                                    Example: [{"field":"status","operator":"oneOf","values":["ACCEPTED","DONE"]}].\
+                                    """,
+                            schema =
+                                    @org.eclipse.microprofile.openapi.annotations.media.Schema(
+                                            maxLength = MAX_FILTER_LENGTH))
+                    @QueryParam("filters")
+                    String filters) {
+        var filterQuery = parseFilters(filters, searchQuery);
+        try {
+            return service.findPaged(
+                    new TalkSearchQuery(page, pageSize, status, null, searchQuery, office, filterQuery), personal);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOG.warn("Chargement de la liste des talks interrompu", e);
+            throw new ThezaurusException(
+                    "La liste des talks est temporairement indisponible.", e, Response.Status.SERVICE_UNAVAILABLE);
+        } catch (ThezaurusException | WebApplicationException e) {
+            throw e;
+        } catch (ExecutionException | RuntimeException e) {
+            LOG.error("Échec du chargement de la liste des talks", e);
+            throw new ThezaurusException(
+                    "Impossible de charger la liste des talks.", e, Response.Status.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private TalkFilterQuery parseFilters(String filters, String query) {
+        if (filters != null && encodedSearchLength(filters, query) > MAX_FILTER_LENGTH) {
+            throw new ThezaurusException(
+                    "Les filtres de talks dépassent la taille autorisée", Response.Status.BAD_REQUEST);
+        }
+        if (filters == null || filters.isBlank()) {
+            return null;
+        }
+        try {
+            List<TalkFilter> criteria = objectMapper
+                    .readerFor(new TypeReference<List<TalkFilter>>() {})
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readValue(filters);
+            if (criteria == null
+                    || criteria.size() > MAX_FILTER_CRITERIA
+                    || criteria.stream().anyMatch(Objects::isNull)) {
+                throw new ThezaurusException("Filtres de talks invalides", Response.Status.BAD_REQUEST);
+            }
+            return new TalkFilterQuery(criteria);
+        } catch (JsonProcessingException | IllegalArgumentException e) {
+            throw new ThezaurusException("Filtres de talks invalides", e, Response.Status.BAD_REQUEST);
+        }
+    }
+
+    private static int encodedSearchLength(String filters, String query) {
+        int length = "filters=".length()
+                + URLEncoder.encode(filters, StandardCharsets.UTF_8).length();
+        if (query != null && !query.isBlank()) {
+            length += "&q=".length()
+                    + URLEncoder.encode(query, StandardCharsets.UTF_8).length();
+        }
+        return length;
+    }
+
+    @GET
+    @Path("/filter-options")
+    @APIResponse(responseCode = "200", description = "OK")
+    @APIResponse(
+            responseCode = "503",
+            description = "Les options de filtres sont temporairement indisponibles",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    public TalkFilterOptions filterOptions() throws ExecutionException, InterruptedException {
+        return service.findFilterOptions();
     }
 
     @GET

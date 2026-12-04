@@ -33,7 +33,7 @@ async function TalksLoader({
   rawParams: { [key: string]: string | string[] | undefined };
 }) {
   const queryClient = getQueryClient();
-  const apiParams = parsePaginationSearchParams(rawParams, TalkStatus);
+  const apiParams = parsePaginationSearchParams(rawParams, TalkStatus, undefined, true);
 
   await queryClient.prefetchQuery({
     queryKey: queryKeys.talks.lists(apiParams),

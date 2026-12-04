@@ -6,7 +6,7 @@ import { useDetailUrl } from "@/shared/lib/useDetailUrl";
 import { DetailUrlFeedback } from "@/shared/ui/DetailUrlFeedback";
 import { CopyDetailLinkButton } from "@/shared/ui/CopyDetailLinkButton";
 import { talkApi } from "@/entities/talk";
-import { ContributionFilters, PaginationBar } from "@/shared/ui";
+import { PaginationBar } from "@/shared/ui";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -17,12 +17,13 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { Surface } from "@/shared/ui";
 import { Eye } from "lucide-react";
 import { TalkStatus } from "@/shared/api";
-import { agencyLabels, talkStatusConfig } from "@/entities/talk";
+import { agencyLabels } from "@/entities/talk";
 import { SpeakerChip } from "@/entities/user";
 import dynamic from "next/dynamic";
 import { useTalks } from "@/features/talks/model";
 import { usePaginationUrlParams } from "@/shared/lib";
 import { StatusTag, VisibilityTag } from "./TalkTags";
+import { TalkFilters } from "./TalkFilters";
 
 const TalkDetailsDialog = dynamic(
   () => import("./TalkDetailsDialog").then((m) => ({ default: m.TalkDetailsDialog })),
@@ -34,15 +35,20 @@ export function TalkTable() {
   const {
     page,
     pageSize,
+    query,
+    setQuery,
+    office,
+    filters,
+    filterErrors,
+    applyFilters,
+    resetFilters,
     status,
     personal,
-    setStatus,
     setPersonal,
     setPage,
     setPageSize,
-    resetFilters,
     apiParams,
-  } = usePaginationUrlParams(TalkStatus);
+  } = usePaginationUrlParams(TalkStatus, undefined, true);
 
   const { talks, total, totalPages, updateTalk, deleteTalk } = useTalks(apiParams);
 
@@ -55,16 +61,8 @@ export function TalkTable() {
   return (
     <div className="flex flex-col flex-1">
       <div className="mb-4 shrink-0">
-        <ContributionFilters
-          statuses={TalkStatus}
-          labels={talkStatusConfig}
-          status={status}
-          onStatusChange={setStatus}
-          personalLabel="Mes talks"
-          personalOnly={personal}
-          onPersonalChange={setPersonal}
-          onReset={resetFilters}
-        />
+        <TalkFilters query={query} setQuery={setQuery} filters={filters} filterErrors={filterErrors} office={office} status={status}
+          applyFilters={applyFilters} resetFilters={resetFilters} personal={personal} setPersonal={setPersonal} total={total} />
       </div>
 
       {mobile ? <div className="mb-4">

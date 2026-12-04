@@ -3,6 +3,7 @@ package com.zenika.thezaurus.repository;
 import com.google.api.core.ApiFuture;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.FieldPath;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Query;
@@ -10,28 +11,44 @@ import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.WriteBatch;
 import com.google.cloud.firestore.encoding.CustomClassMapper;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
+import com.zenika.thezaurus.exception.ThezaurusException;
 import com.zenika.thezaurus.model.Conference;
+import com.zenika.thezaurus.model.ConferenceTalkStatus;
 import com.zenika.thezaurus.model.PagedResult;
 import com.zenika.thezaurus.model.Talk;
+import com.zenika.thezaurus.model.TalkFilter;
+import com.zenika.thezaurus.model.TalkFilterOptions;
+import com.zenika.thezaurus.model.TalkFilterQuery;
+import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.model.TalkStatus;
 import com.zenika.thezaurus.model.TemplateContextOption;
 import com.zenika.thezaurus.model.TemplateContextPage;
-import com.zenika.thezaurus.model.User;
 import com.zenika.thezaurus.model.Visibility;
+import com.zenika.thezaurus.util.TextSearch;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
@@ -49,7 +66,19 @@ public class TalkRepository {
     Optional<String> collectionPrefix;
 
     private static final int BATCH_SIZE = 500;
+    private static final int MAX_QUERY_DISJUNCTIONS = 30;
+    private static final int MAX_QUERY_FILTERS = 100;
     private static final int MAX_INDEXED_VALUE_BYTES = 1500;
+    private static final Set<String> EXACT_QUERY_FIELDS = Set.of("office", "format", "language");
+    private static final Set<String> TEXT_PRESENCE_QUERY_FIELDS = Set.of("notes", "slides", "replay", "language");
+    private static final String FILTER_OPTIONS_KEY = "filter-options";
+
+    private final Object optionsLock = new Object();
+    private final ReentrantLock optionsLoadLock = new ReentrantLock();
+    private final Cache<String, TalkFilterOptions> filterOptionsCache = CacheBuilder.newBuilder()
+            .expireAfterWrite(java.time.Duration.ofSeconds(30))
+            .build();
+    private long filterOptionsCacheGeneration;
 
     private String getCollectionName() {
         return FirestoreCollections.talks(collectionPrefix);
@@ -68,57 +97,388 @@ public class TalkRepository {
         return result;
     }
 
-    public PagedResult<Talk> findPaged(int page, int pageSize, TalkStatus status, String speakerEmail)
+    static String linkedConferenceId(Talk talk) {
+        String id = talk.conference() == null ? null : talk.conference().id();
+        return isConferenceDocumentId(id) ? id : null;
+    }
+
+    static boolean isConferenceDocumentId(String id) {
+        return id != null
+                && !id.isBlank()
+                && !id.contains("/")
+                && !id.equals(".")
+                && !id.equals("..")
+                && id.getBytes(StandardCharsets.UTF_8).length <= MAX_INDEXED_VALUE_BYTES;
+    }
+
+    public TalkFilterOptions findFilterOptions() throws ExecutionException, InterruptedException {
+        var cached = filterOptionsCache.getIfPresent(FILTER_OPTIONS_KEY);
+        if (cached != null) return cached;
+
+        // Only callers loading options wait here. Searches and invalidations only use optionsLock.
+        optionsLoadLock.lockInterruptibly();
+        try {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                long generation;
+                synchronized (optionsLock) {
+                    cached = filterOptionsCache.getIfPresent(FILTER_OPTIONS_KEY);
+                    if (cached != null) return cached;
+                    generation = filterOptionsCacheGeneration;
+                }
+                var published = publishFilterOptions(readFilterOptions(), generation);
+                if (published != null) return published;
+            }
+            throw new ThezaurusException(
+                    "Les options de filtres sont temporairement indisponibles.", Response.Status.SERVICE_UNAVAILABLE);
+        } finally {
+            optionsLoadLock.unlock();
+        }
+    }
+
+    private TalkFilterOptions readFilterOptions() throws ExecutionException, InterruptedException {
+        var talks = firestore.collection(getCollectionName()).get().get().getDocuments().stream()
+                .map(this::toTalkOrNull)
+                .filter(Objects::nonNull)
+                .toList();
+        return filterOptions(talks);
+    }
+
+    private TalkFilterOptions publishFilterOptions(TalkFilterOptions options, long generation) {
+        synchronized (optionsLock) {
+            var cached = filterOptionsCache.getIfPresent(FILTER_OPTIONS_KEY);
+            if (cached != null) return cached;
+            if (generation != filterOptionsCacheGeneration) return null;
+            filterOptionsCache.put(FILTER_OPTIONS_KEY, options);
+            return options;
+        }
+    }
+
+    static TalkFilterOptions filterOptions(List<Talk> talks) {
+        var speakers = talks.stream()
+                .map(Talk::speakers)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .filter(speaker -> speaker.name() != null && !speaker.name().isBlank())
+                .map(speaker -> new TalkFilterOptions.Speaker(
+                        speaker.name().trim(),
+                        Objects.toString(speaker.email(), "").trim()))
+                .distinct()
+                .sorted(java.util.Comparator.comparing(TalkFilterOptions.Speaker::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        return new TalkFilterOptions(
+                speakers,
+                sortedOptions(talks.stream().map(Talk::office)),
+                sortedOptions(talks.stream().map(Talk::format)),
+                sortedOptions(talks.stream().map(Talk::language)),
+                sortedOptions(talks.stream()
+                        .map(Talk::conference)
+                        .filter(Objects::nonNull)
+                        .filter(conference ->
+                                conference.id() == null || conference.id().isBlank())
+                        .map(Conference::name)));
+    }
+
+    public void invalidateFilterOptions() {
+        synchronized (optionsLock) {
+            filterOptionsCache.invalidate(FILTER_OPTIONS_KEY);
+            filterOptionsCacheGeneration++;
+        }
+    }
+
+    private static List<String> sortedOptions(java.util.stream.Stream<String> values) {
+        return values.filter(value -> value != null && !value.isBlank())
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+    }
+
+    public PagedResult<Talk> findPaged(TalkSearchQuery criteria) throws ExecutionException, InterruptedException {
+        var exactFilterValuesByField =
+                collectExactFilterValuesByField(criteria.office(), criteria.status(), criteria.filters());
+        if (exactFilterValuesByField.values().stream().anyMatch(Set::isEmpty)) {
+            return PagedResult.of(List.of(), criteria.page(), criteria.pageSize());
+        }
+        var candidateQuery = buildCandidateQuery(exactFilterValuesByField, criteria.filters());
+        var matchingTalks = readMatchingTalks(candidateQuery, criteria::matchesFilters);
+        var preparedTextSearch = TextSearch.prepare(criteria.text());
+        if (!preparedTextSearch.isEmpty()) {
+            matchingTalks = matchingSearch(matchingTalks, preparedTextSearch);
+        }
+        return paginateTalks(matchingTalks, criteria.page(), criteria.pageSize());
+    }
+
+    private record CandidateQuery(Query query, boolean fullScan, boolean rangeApplied) {}
+
+    private CandidateQuery buildCandidateQuery(
+            Map<String, Set<String>> exactFilterValuesByField, TalkFilterQuery filters) {
+        Query talksCollection = firestore.collection(getCollectionName());
+        var queryWithExactFilters = applyExactFieldFilters(talksCollection, exactFilterValuesByField);
+        if (queryWithExactFilters.isPresent()) {
+            return new CandidateQuery(queryWithExactFilters.get(), false, false);
+        }
+        Query queryWithRangeFilter = narrowByRange(talksCollection, filters);
+        return new CandidateQuery(
+                queryWithRangeFilter, queryWithRangeFilter == talksCollection, queryWithRangeFilter != talksCollection);
+    }
+
+    private Optional<Query> applyExactFieldFilters(
+            Query firestoreQuery, Map<String, Set<String>> exactFilterValuesByField) {
+        int appliedFilterCount = 0;
+        int disjunctionCount = 1;
+        for (var fieldFilter : exactFilterValuesByField.entrySet().stream()
+                .sorted(Comparator.comparingInt(
+                        fieldAndValues -> fieldAndValues.getValue().size()))
+                .toList()) {
+            var allowedValues = List.copyOf(fieldFilter.getValue());
+            long expandedDisjunctionCount = (long) disjunctionCount * allowedValues.size();
+            if (!fitsFirestoreQueryLimits(allowedValues, expandedDisjunctionCount, appliedFilterCount + 1)) continue;
+            firestoreQuery = allowedValues.size() == 1
+                    ? firestoreQuery.whereEqualTo(fieldFilter.getKey(), allowedValues.getFirst())
+                    : firestoreQuery.whereIn(fieldFilter.getKey(), allowedValues);
+            disjunctionCount = (int) expandedDisjunctionCount;
+            appliedFilterCount++;
+        }
+        return appliedFilterCount == 0 ? Optional.empty() : Optional.of(firestoreQuery);
+    }
+
+    private boolean fitsFirestoreQueryLimits(List<String> allowedValues, long disjunctionCount, int fieldFilterCount) {
+        // Each disjunction contains all delegated field filters.
+        return disjunctionCount <= MAX_QUERY_DISJUNCTIONS
+                && disjunctionCount * fieldFilterCount <= MAX_QUERY_FILTERS
+                && allowedValues.stream()
+                        .allMatch(value -> value.getBytes(StandardCharsets.UTF_8).length <= MAX_INDEXED_VALUE_BYTES);
+    }
+
+    private List<Talk> readMatchingTalks(CandidateQuery candidateQuery, Predicate<Talk> matchesJavaFilters)
             throws ExecutionException, InterruptedException {
-        Query query = firestore.collection(getCollectionName());
-        if (status != null) {
-            query = query.whereEqualTo("status", status.name());
-        }
-        QuerySnapshot querySnapshot = query.get().get();
+        var cacheGenerationBeforeRead = filterOptionsCacheGenerationToWarm(candidateQuery.fullScan());
+        List<Talk> talksForFilterOptions = cacheGenerationBeforeRead.isPresent() ? new ArrayList<>() : List.of();
         List<Talk> matchingTalks = new ArrayList<>();
-        for (DocumentSnapshot document : querySnapshot.getDocuments()) {
+        for (var document : readCandidateDocuments(candidateQuery)) {
             Talk talk = toTalkOrNull(document);
-            if (talk != null && matchesSpeaker(talk, speakerEmail)) {
-                matchingTalks.add(talk);
+            if (talk == null) continue;
+            if (cacheGenerationBeforeRead.isPresent()) talksForFilterOptions.add(talk);
+            if (matchesJavaFilters.test(talk)) matchingTalks.add(talk);
+        }
+        cacheGenerationBeforeRead.ifPresent(
+                generation -> publishFilterOptions(filterOptions(talksForFilterOptions), generation));
+        return matchingTalks;
+    }
+
+    private List<QueryDocumentSnapshot> readCandidateDocuments(CandidateQuery candidateQuery)
+            throws ExecutionException, InterruptedException {
+        var documents = candidateQuery.query().get().get().getDocuments();
+        if (!candidateQuery.rangeApplied()) return documents;
+        // Firestore sorts by the inequality field. Restore document order for Java sort ties.
+        return documents.stream()
+                .sorted(Comparator.comparing(QueryDocumentSnapshot::getId, TalkRepository::compareDocumentIds))
+                .toList();
+    }
+
+    static int compareDocumentIds(String first, String second) {
+        return Arrays.compareUnsigned(first.getBytes(StandardCharsets.UTF_8), second.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Optional<Long> filterOptionsCacheGenerationToWarm(boolean fullScan) {
+        if (!fullScan) return Optional.empty();
+        synchronized (optionsLock) {
+            return filterOptionsCache.getIfPresent(FILTER_OPTIONS_KEY) == null
+                    ? Optional.of(filterOptionsCacheGeneration)
+                    : Optional.empty();
+        }
+    }
+
+    private PagedResult<Talk> paginateTalks(List<Talk> talks, int page, int pageSize)
+            throws ExecutionException, InterruptedException {
+        talks.sort(this::compareTalks);
+        var talkPage = PagedResult.of(talks, page, pageSize);
+        return new PagedResult<>(
+                resolveConferences(talkPage.items()),
+                talkPage.total(),
+                talkPage.page(),
+                talkPage.pageSize(),
+                talkPage.totalPages());
+    }
+
+    private Map<String, Set<String>> collectExactFilterValuesByField(
+            String office, TalkStatus status, TalkFilterQuery filters) {
+        Map<String, Set<String>> exactFilterValuesByField = new LinkedHashMap<>();
+        if (office != null && !office.isBlank()) {
+            exactFilterValuesByField.put("office", new LinkedHashSet<>(List.of(office)));
+        }
+        if (status != null && status != TalkStatus.PLANNED) {
+            exactFilterValuesByField.put("status", new LinkedHashSet<>(List.of(status.name())));
+        }
+        filters.criteria().stream()
+                .filter(criterion -> "oneOf".equals(criterion.operator()))
+                .forEach(criterion -> addExactFieldFilter(exactFilterValuesByField, criterion));
+        return exactFilterValuesByField;
+    }
+
+    private void addExactFieldFilter(Map<String, Set<String>> exactFilterValuesByField, TalkFilter criterion) {
+        var values = criterion.values();
+        var field = criterion.field();
+        switch (field) {
+            case "status" -> {
+                if (!values.contains(TalkStatus.PLANNED.name()))
+                    intersectFilterValues(exactFilterValuesByField, field, values);
+            }
+            case "visibility" -> {
+                if (!values.contains(Visibility.PRIVATE.name()))
+                    intersectFilterValues(exactFilterValuesByField, field, values);
+            }
+            case "conferenceStatus" ->
+                intersectFilterValues(exactFilterValuesByField, "status", statusesForConferenceOutcomes(values));
+            case "conference" -> addConferenceFieldFilter(exactFilterValuesByField, criterion.conferenceReferences());
+            default -> {
+                if (EXACT_QUERY_FIELDS.contains(field)) intersectFilterValues(exactFilterValuesByField, field, values);
             }
         }
-        matchingTalks.sort(this::compareTalks);
-
-        PagedResult<Talk> paged = PagedResult.of(matchingTalks, page, pageSize);
-        List<Talk> enrichedItems = resolveConferences(paged.items());
-        return new PagedResult<>(enrichedItems, paged.total(), paged.page(), paged.pageSize(), paged.totalPages());
     }
 
-    private boolean matchesSpeaker(Talk talk, String email) {
-        if (email == null || email.isBlank()) {
-            return true;
+    private List<String> statusesForConferenceOutcomes(List<String> outcomes) {
+        return Arrays.stream(TalkStatus.values())
+                .map(TalkStatus::name)
+                .filter(name -> {
+                    var outcome = ConferenceTalkStatus.fromTalkStatus(name);
+                    return outcome != null && outcomes.contains(outcome.name());
+                })
+                .toList();
+    }
+
+    private void addConferenceFieldFilter(
+            Map<String, Set<String>> exactFilterValuesByField, List<TalkFilter.ConferenceReference> references) {
+        var kind = references.getFirst().kind();
+        if (references.stream().allMatch(reference -> reference.kind() == kind)) {
+            String field =
+                    switch (kind) {
+                        case ID -> "conference.id";
+                        case NAME -> "conference.name";
+                    };
+            intersectFilterValues(
+                    exactFilterValuesByField,
+                    field,
+                    references.stream()
+                            .map(TalkFilter.ConferenceReference::value)
+                            .toList());
         }
-        if (talk.speakers() == null) {
-            return false;
+    }
+
+    private void intersectFilterValues(
+            Map<String, Set<String>> exactFilterValuesByField, String field, List<String> values) {
+        exactFilterValuesByField.merge(field, new LinkedHashSet<>(values), (previous, next) -> {
+            previous.retainAll(next);
+            return previous;
+        });
+    }
+
+    private Query narrowByRange(Query query, TalkFilterQuery filters) {
+        // A single inequality field can use its automatic index.
+        var audienceCriterion = filters.criteria().stream()
+                .filter(criterion -> "audience".equals(criterion.field()) && !"missing".equals(criterion.operator()))
+                .findFirst();
+        return audienceCriterion
+                .map(criterion -> applyAudienceRange(query, criterion))
+                .orElseGet(() -> applyTextPresence(query, filters));
+    }
+
+    private Query applyTextPresence(Query query, TalkFilterQuery filters) {
+        return filters.criteria().stream()
+                .filter(criterion -> "present".equals(criterion.operator()))
+                .map(TalkFilter::field)
+                .filter(TEXT_PRESENCE_QUERY_FIELDS::contains)
+                // Whitespace-only strings also pass this query and are rejected in Java.
+                .findFirst()
+                .map(field -> query.whereGreaterThan(field, ""))
+                .orElse(query);
+    }
+
+    private Query applyAudienceRange(Query query, TalkFilter criterion) {
+        if ("present".equals(criterion.operator())) {
+            return query.whereGreaterThanOrEqualTo("audience", Integer.MIN_VALUE);
         }
-        for (User speaker : talk.speakers()) {
-            if (speaker != null && isSameEmail(speaker.email(), email)) {
-                return true;
+        int firstAudienceValue = Integer.parseInt(criterion.values().getFirst());
+        if ("atMost".equals(criterion.operator())) {
+            return query.whereLessThan("audience", firstAudienceValue + 1L);
+        }
+        // Historical Firestore doubles are truncated towards zero by the integer mapper.
+        var queryWithLowerAudienceBound = firstAudienceValue == 0
+                ? query.whereGreaterThan("audience", -1)
+                : query.whereGreaterThanOrEqualTo("audience", firstAudienceValue);
+        if ("atLeast".equals(criterion.operator())) return queryWithLowerAudienceBound;
+        return queryWithLowerAudienceBound.whereLessThan(
+                "audience", Integer.parseInt(criterion.values().getLast()) + 1L);
+    }
+
+    private List<Talk> matchingSearch(List<Talk> talks, TextSearch.Query search)
+            throws ExecutionException, InterruptedException {
+        List<Talk> matches = new ArrayList<>();
+        List<TalkSearchText> awaitingConference = new ArrayList<>();
+        for (Talk talk : talks) {
+            var searchable = new TalkSearchText(talk);
+            if (searchable.matchesDirectly(search)) {
+                matches.add(talk);
+            } else if (searchable.hasLinkedConference()) {
+                awaitingConference.add(searchable);
             }
         }
-        return false;
+        if (awaitingConference.isEmpty()) return matches;
+
+        List<String> conferenceIds = awaitingConference.stream()
+                .map(candidate -> candidate.talk().conference().id())
+                .distinct()
+                .toList();
+        Map<String, Optional<String>> names = getConferenceSearchNames(conferenceIds);
+        for (var candidate : awaitingConference) {
+            Talk talk = candidate.talk();
+            String name =
+                    names.get(talk.conference().id()).orElse(talk.conference().name());
+            if (candidate.matches(search, name)) {
+                matches.add(talk);
+            }
+        }
+        return matches;
     }
 
-    private boolean isSameEmail(String email1, String email2) {
-        return email1 != null && email1.trim().equalsIgnoreCase(email2.trim());
+    private Map<String, Optional<String>> getConferenceSearchNames(List<String> ids)
+            throws ExecutionException, InterruptedException {
+        var names = new HashMap<String, Optional<String>>();
+        var conferences = firestore.collection(FirestoreCollections.conferences(collectionPrefix));
+        for (int offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
+            var batch = ids.subList(offset, Math.min(offset + BATCH_SIZE, ids.size()));
+            var references = batch.stream().map(conferences::document).toArray(DocumentReference[]::new);
+            batch.forEach(id -> names.put(id, Optional.empty()));
+            for (var document :
+                    firestore.getAll(references, FieldMask.of("name")).get()) {
+                if (document.exists()) {
+                    names.put(document.getId(), readConferenceSearchName(document));
+                }
+            }
+        }
+        return names;
     }
 
-    private int compareTalks(Talk t1, Talk t2) {
-        String date1 = normalizeDate(t1 != null ? t1.date() : null);
-        String date2 = normalizeDate(t2 != null ? t2.date() : null);
+    private Optional<String> readConferenceSearchName(DocumentSnapshot document) {
+        try {
+            return Optional.ofNullable(document.getString("name")).filter(name -> !name.isBlank());
+        } catch (ClassCastException failure) {
+            logger.warnv(failure, "Nom de conférence {0} illisible", document.getId());
+            return Optional.empty();
+        }
+    }
 
-        int dateComparison = compareDatesDescNullsLast(date1, date2);
+    int compareTalks(Talk firstTalk, Talk secondTalk) {
+        String firstTalkDate = normalizeDate(firstTalk != null ? firstTalk.date() : null);
+        String secondTalkDate = normalizeDate(secondTalk != null ? secondTalk.date() : null);
+
+        int dateComparison = compareDatesDescNullsLast(firstTalkDate, secondTalkDate);
         if (dateComparison != 0) {
             return dateComparison;
         }
 
-        String title1 = t1 != null && t1.title() != null ? t1.title() : "";
-        String title2 = t2 != null && t2.title() != null ? t2.title() : "";
+        String title1 = firstTalk != null && firstTalk.title() != null ? firstTalk.title() : "";
+        String title2 = secondTalk != null && secondTalk.title() != null ? secondTalk.title() : "";
         return String.CASE_INSENSITIVE_ORDER.compare(title1, title2);
     }
 
@@ -126,11 +486,11 @@ public class TalkRepository {
         return (date == null || date.isBlank()) ? null : date.trim();
     }
 
-    private int compareDatesDescNullsLast(String d1, String d2) {
-        if (d1 == null && d2 == null) return 0;
-        if (d1 == null) return 1;
-        if (d2 == null) return -1;
-        return d2.compareTo(d1);
+    private int compareDatesDescNullsLast(String firstDate, String secondDate) {
+        if (firstDate == null && secondDate == null) return 0;
+        if (firstDate == null) return 1;
+        if (secondDate == null) return -1;
+        return secondDate.compareTo(firstDate);
     }
 
     private List<Talk> resolveConferences(List<Talk> talks) throws ExecutionException, InterruptedException {
@@ -153,20 +513,6 @@ public class TalkRepository {
             return null;
         }
         return resolveConference(toTalkOrNull(document), new HashMap<>());
-    }
-
-    static String linkedConferenceId(Talk talk) {
-        String id = talk.conference() == null ? null : talk.conference().id();
-        return isConferenceDocumentId(id) ? id : null;
-    }
-
-    static boolean isConferenceDocumentId(String id) {
-        return id != null
-                && !id.isBlank()
-                && !id.contains("/")
-                && !id.equals(".")
-                && !id.equals("..")
-                && id.getBytes(StandardCharsets.UTF_8).length <= MAX_INDEXED_VALUE_BYTES;
     }
 
     private Conference readLinkedConference(DocumentSnapshot document) throws ExecutionException, InterruptedException {
@@ -238,12 +584,16 @@ public class TalkRepository {
         if (talk.id() == null || talk.id().isEmpty()) {
             talk = talk.withId(UUID.randomUUID().toString());
         }
-        return save(talk, null);
+        Talk saved = save(talk, null);
+        invalidateFilterOptions();
+        return saved;
     }
 
     public Talk update(String id, Talk talk, java.util.function.Predicate<Talk> canEdit)
             throws ExecutionException, InterruptedException {
-        return save(talk.withId(id), canEdit);
+        Talk saved = save(talk.withId(id), canEdit);
+        invalidateFilterOptions();
+        return saved;
     }
 
     private Talk save(Talk talk, java.util.function.Predicate<Talk> canEdit)
@@ -367,6 +717,7 @@ public class TalkRepository {
             transaction.delete(reference);
             return null;
         });
+        invalidateFilterOptions();
     }
 
     /** Réduit les copies embarquées, sans rapprochement par nom ni perte de la date Slack. */

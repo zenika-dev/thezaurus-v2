@@ -1,18 +1,25 @@
 "use client";
 
 import { ErrorBoundary } from "react-error-boundary";
+import Link from "next/link";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import type { ReactNode } from "react";
 
-function ErrorFallback({ resetErrorBoundary }: { resetErrorBoundary: () => void }) {
+function ErrorFallback({ resetErrorBoundary, resetHref }: {
+  resetErrorBoundary: () => void;
+  resetHref?: string;
+}) {
   return (
     <Alert
       severity="error"
       action={
-        <Button size="small" color="inherit" onClick={resetErrorBoundary}>
-          Réessayer
-        </Button>
+        <>
+          {resetHref && <Button component={Link} href={resetHref} size="small" color="inherit" onClick={resetErrorBoundary}>
+            Ouvrir sans filtres
+          </Button>}
+          <Button size="small" color="inherit" onClick={resetErrorBoundary}>Réessayer</Button>
+        </>
       }
       sx={{ m: 2 }}
     >
@@ -21,9 +28,9 @@ function ErrorFallback({ resetErrorBoundary }: { resetErrorBoundary: () => void 
   );
 }
 
-export function DataErrorBoundary({ children }: { children: ReactNode }) {
+export function DataErrorBoundary({ children, resetHref }: { children: ReactNode; resetHref?: string }) {
   return (
-    <ErrorBoundary FallbackComponent={ErrorFallback}>
+    <ErrorBoundary fallbackRender={props => <ErrorFallback {...props} resetHref={resetHref} />}>
       {children}
     </ErrorBoundary>
   );

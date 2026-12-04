@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.zenika.thezaurus.model.PagedResult;
 import com.zenika.thezaurus.model.Talk;
+import com.zenika.thezaurus.model.TalkSearchQuery;
 import com.zenika.thezaurus.model.TalkStatus;
 import com.zenika.thezaurus.model.User;
 import com.zenika.thezaurus.model.Visibility;
@@ -55,12 +56,14 @@ public class TalkServiceTest {
     void findPagedDelegatesToRepositoryWithoutPersonalFilter() throws Exception {
         Talk t1 = createTalk("1", "Talk A", "2026-06-01", TalkStatus.PLANNED, "a@zenika.com");
         PagedResult<Talk> expected = new PagedResult<>(List.of(t1), 1, 0, 25, 1);
-        when(repository.findPaged(0, 25, TalkStatus.PLANNED, null)).thenReturn(expected);
+        when(repository.findPaged(new TalkSearchQuery(0, 25, TalkStatus.PLANNED, null, null, null)))
+                .thenReturn(expected);
 
-        PagedResult<Talk> result = service.findPaged(0, 25, TalkStatus.PLANNED, false);
+        PagedResult<Talk> result =
+                service.findPaged(new TalkSearchQuery(0, 25, TalkStatus.PLANNED, null, null, null), false);
 
         assertEquals(expected, result);
-        verify(repository).findPaged(0, 25, TalkStatus.PLANNED, null);
+        verify(repository).findPaged(new TalkSearchQuery(0, 25, TalkStatus.PLANNED, null, null, null));
     }
 
     @Test
@@ -71,11 +74,13 @@ public class TalkServiceTest {
 
         Talk t1 = createTalk("1", "Talk 1", "2026-01-01", TalkStatus.PLANNED, "dev@zenika.com");
         PagedResult<Talk> expected = new PagedResult<>(List.of(t1), 1, 0, 25, 1);
-        when(repository.findPaged(0, 25, TalkStatus.PLANNED, "dev@zenika.com")).thenReturn(expected);
+        when(repository.findPaged(new TalkSearchQuery(0, 25, TalkStatus.PLANNED, "dev@zenika.com", null, null)))
+                .thenReturn(expected);
 
-        PagedResult<Talk> result = service.findPaged(0, 25, TalkStatus.PLANNED, true);
+        PagedResult<Talk> result =
+                service.findPaged(new TalkSearchQuery(0, 25, TalkStatus.PLANNED, null, null, null), true);
 
         assertEquals(expected, result);
-        verify(repository).findPaged(0, 25, TalkStatus.PLANNED, "dev@zenika.com");
+        verify(repository).findPaged(new TalkSearchQuery(0, 25, TalkStatus.PLANNED, "dev@zenika.com", null, null));
     }
 }
