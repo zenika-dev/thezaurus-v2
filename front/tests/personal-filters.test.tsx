@@ -51,6 +51,10 @@ function setupPostsFetch(email: string | null = "alice@zenika.com", failDelete =
       filtered = filtered.filter(p => p.status === statusParam);
     }
 
+    if (parsed.searchParams.has("q") || parsed.searchParams.has("office")) {
+      filtered = [];
+    }
+
     return Response.json({
       items: filtered,
       total: filtered.length,
@@ -152,6 +156,7 @@ describe("Mes articles", () => {
     expect(await screen.findByText("Mon brouillon")).toBeInTheDocument();
     expect(screen.queryByText("Homonyme")).not.toBeInTheDocument();
 
+    await user.click(await screen.findByRole("button", { name: /^Filtres/ }));
     const draftBtn = await screen.findByRole("button", { name: "En rédaction" });
     await user.click(draftBtn);
     await waitFor(() => expect(screen.queryByText("Ma publication")).not.toBeInTheDocument());
@@ -161,6 +166,13 @@ describe("Mes articles", () => {
     expect(await screen.findByText("Homonyme")).toBeInTheDocument();
     expect(await screen.findByText("Ma publication")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mes articles" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it.each(["q=inexistant", "office=paris"])("affiche l’état vide des articles filtrés avec %s", async (params) => {
+    renderPosts();
+    expect(await screen.findByText("Homonyme")).toBeInTheDocument();
+    act(() => setMockSearchParams(params));
+    expect(await screen.findByText("Aucun article ne correspond aux filtres sélectionnés.")).toBeVisible();
   });
 
   it("ne rapproche pas les auteurs sans email d'une session sans email", async () => {

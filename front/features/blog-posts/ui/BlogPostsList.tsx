@@ -26,6 +26,11 @@ export function BlogPostsList() {
   const {
     page,
     pageSize,
+    query,
+    filterErrors,
+    setQuery,
+    office,
+    setOffice,
     status,
     personal,
     setStatus,
@@ -45,6 +50,13 @@ export function BlogPostsList() {
     <div className="flex flex-col flex-1">
       <div className="flex items-start gap-2 flex-wrap mb-4 shrink-0">
         <ContributionFilters
+          query={query}
+          searchError={filterErrors[0]}
+          onSearch={setQuery}
+          office={office}
+          onOfficeChange={setOffice}
+          total={total}
+          searchHint="Titre, nom ou e-mail de l’auteur, tags"
           statuses={BlogPostStatus}
           labels={blogPostStatusConfig}
           status={status}
@@ -96,7 +108,7 @@ export function BlogPostsList() {
 
         {posts.length === 0 && (
           <div className="p-8 text-center text-text-muted border border-border rounded-2xl col-span-full">
-            {personal || status !== "All"
+            {personal || status !== "All" || query || office
               ? "Aucun article ne correspond aux filtres sélectionnés."
               : "Aucun article de blog pour le moment."}
           </div>

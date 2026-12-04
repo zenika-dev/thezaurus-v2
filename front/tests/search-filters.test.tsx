@@ -6,8 +6,10 @@ import { act, fireEvent, render, renderHook, screen, within } from "@testing-lib
 import userEvent from "@testing-library/user-event";
 import { TalkFilters } from "@/features/talks/ui/TalkFilters";
 import { CriteriaFilterForm } from "@/shared/ui/CriteriaFilterForm";
+import { ContributionFilters } from "@/shared/ui/ContributionFilters";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { talkApi } from "@/entities/talk/api";
+import { postApi } from "@/entities/post/api";
 import { usePaginationUrlParams } from "@/shared/lib/usePaginationUrlParams";
 import { parsePaginationSearchParams } from "@/shared/lib/pagination-params";
 import { setMockSearchParams } from "./setup";
@@ -83,6 +85,62 @@ describe("Recherche et pagination", () => {
     rerender(form("Kotlin"));
     expect(screen.getByRole("form", { name: "Filtres avancés" })).toBe(original);
     expect(input).toHaveValue("Kotlin");
+  });
+
+  it.each([[" PARIS ", "paris"], ["ancienne-agence", undefined]])(
+    "interprète l’agence %s d’un lien d’articles de la même manière côté client et serveur",
+    (rawOffice, expectedOffice) => {
+      setMockSearchParams(new URLSearchParams({ office: rawOffice }));
+      const { result } = renderHook(() => usePaginationUrlParams(statuses));
+      expect(result.current.office).toBe(expectedOffice ?? "");
+      expect(result.current.apiParams.office).toBe(expectedOffice);
+      expect(parsePaginationSearchParams({ office: rawOffice }, statuses).office).toBe(expectedOffice);
+    },
+  );
+
+  it("efface une recherche d’articles non soumise à la réinitialisation", async () => {
+    const onReset = vi.fn();
+    render(<ContributionFilters
+      statuses={statuses} labels={{ DRAFT: { label: "Brouillon" }, DONE: { label: "Terminé" } }}
+      status="DRAFT" onStatusChange={vi.fn()} personalLabel="Mes articles" personalOnly={false}
+      onPersonalChange={vi.fn()} query="" onSearch={vi.fn()} searchHint="Titre, personne"
+      office="" onOfficeChange={vi.fn()} total={3} onReset={onReset}
+    />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Filtres (1)" }));
+    await user.type(screen.getByRole("searchbox"), "Java");
+    await user.click(screen.getByRole("button", { name: "Réinitialiser" }));
+
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(onReset).toHaveBeenCalledOnce();
+  });
+
+  it("masque la recherche panneau fermé et conserve la saisie à la réouverture", async () => {
+    const onPersonalChange = vi.fn();
+    render(<ContributionFilters
+      statuses={statuses} labels={{ DRAFT: { label: "Brouillon" }, DONE: { label: "Terminé" } }}
+      status="DRAFT" onStatusChange={vi.fn()} personalLabel="Mes talks" personalOnly={false}
+      onPersonalChange={onPersonalChange} query="Java" onSearch={vi.fn()} searchHint="Titre, personne"
+      office="paris" onOfficeChange={vi.fn()} total={3}
+    />);
+    const user = userEvent.setup();
+    expect(screen.getByRole("button", { name: "Mes talks" })).toBeVisible();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Filtres (3)" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const search = screen.getByRole("searchbox");
+    expect(search).toHaveValue("Java");
+    await user.type(search, " 21");
+    await user.click(toggle);
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mes talks" }));
+    expect(onPersonalChange).toHaveBeenCalledWith(true);
+    await user.click(toggle);
+    expect(screen.getByRole("searchbox")).toHaveValue("Java 21");
   });
 
   it("empêche d’ajouter un 33e filtre", async () => {
@@ -207,7 +265,7 @@ describe("Recherche et pagination", () => {
       .toEqual({ page: 1, pageSize: 10, q: "Java", office: "paris", status: "DRAFT", personal: undefined });
   });
 
-  it.each([talkApi.getTalks])("transmet la recherche et l’agence à l’API", async (getItems) => {
+  it.each([talkApi.getTalks, postApi.getPosts])("transmet la recherche et l’agence à l’API", async (getItems) => {
     const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({ items: [], total: 0, page: 0, pageSize: 10, totalPages: 0 }));
     vi.stubGlobal("fetch", fetchMock);
     await getItems({ page: 0, pageSize: 10, q: "Élodie C++", office: "paris" });

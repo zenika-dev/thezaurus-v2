@@ -56,12 +56,12 @@ public class BlogPostServiceTest {
     void findPagedDelegatesToRepositoryWithoutPersonalFilter() throws Exception {
         BlogPost p1 = createPost("1", "Post A", "2026-03-01", null, BlogPostStatus.IDEA, "a@zenika.com");
         PagedResult<BlogPost> expected = new PagedResult<>(List.of(p1), 1, 0, 25, 1);
-        when(repository.findPaged(0, 25, BlogPostStatus.IDEA, null)).thenReturn(expected);
+        when(repository.findPaged(0, 25, BlogPostStatus.IDEA, null, null, null)).thenReturn(expected);
 
-        PagedResult<BlogPost> result = service.findPaged(0, 25, BlogPostStatus.IDEA, false);
+        PagedResult<BlogPost> result = service.findPaged(0, 25, BlogPostStatus.IDEA, false, null, null);
 
         assertEquals(expected, result);
-        verify(repository).findPaged(0, 25, BlogPostStatus.IDEA, null);
+        verify(repository).findPaged(0, 25, BlogPostStatus.IDEA, null, null, null);
     }
 
     @Test
@@ -72,11 +72,12 @@ public class BlogPostServiceTest {
 
         BlogPost p1 = createPost("1", "Post 1", "2026-01-01", null, BlogPostStatus.IDEA, "dev@zenika.com");
         PagedResult<BlogPost> expected = new PagedResult<>(List.of(p1), 1, 0, 25, 1);
-        when(repository.findPaged(0, 25, BlogPostStatus.IDEA, "dev@zenika.com")).thenReturn(expected);
+        when(repository.findPaged(0, 25, BlogPostStatus.IDEA, "dev@zenika.com", null, null))
+                .thenReturn(expected);
 
-        PagedResult<BlogPost> result = service.findPaged(0, 25, BlogPostStatus.IDEA, true);
+        PagedResult<BlogPost> result = service.findPaged(0, 25, BlogPostStatus.IDEA, true, null, null);
 
         assertEquals(expected, result);
-        verify(repository).findPaged(0, 25, BlogPostStatus.IDEA, "dev@zenika.com");
+        verify(repository).findPaged(0, 25, BlogPostStatus.IDEA, "dev@zenika.com", null, null);
     }
 }

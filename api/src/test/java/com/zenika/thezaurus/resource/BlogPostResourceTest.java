@@ -26,9 +26,22 @@ public class BlogPostResourceTest {
     BlogPostService service;
 
     @Test
+    public void testSearchParameters() throws Exception {
+        Mockito.when(service.findPaged(0, 10, null, false, "Java", "paris"))
+                .thenReturn(new com.zenika.thezaurus.model.PagedResult<>(Collections.emptyList(), 0, 0, 10, 0));
+        given().queryParam("q", "Java")
+                .queryParam("office", "paris")
+                .when()
+                .get("/blog-posts")
+                .then()
+                .statusCode(200)
+                .body("total", is(0));
+    }
+
+    @Test
     public void testList() throws Exception {
         BlogPost post = new BlogPost("1", "Titre", "https://blog.zenika.com/article");
-        Mockito.when(service.findPaged(0, 10, null, false))
+        Mockito.when(service.findPaged(0, 10, null, false, null, null))
                 .thenReturn(new com.zenika.thezaurus.model.PagedResult<>(Collections.singletonList(post), 1, 0, 10, 1));
 
         given().when()
@@ -47,7 +60,7 @@ public class BlogPostResourceTest {
     @Test
     public void testListWithParams() throws Exception {
         BlogPost post = new BlogPost("2", "Titre 2", "https://blog.zenika.com/article2");
-        Mockito.when(service.findPaged(1, 25, BlogPostStatus.IDEA, true))
+        Mockito.when(service.findPaged(1, 25, BlogPostStatus.IDEA, true, null, null))
                 .thenReturn(
                         new com.zenika.thezaurus.model.PagedResult<>(Collections.singletonList(post), 55, 1, 25, 3));
 

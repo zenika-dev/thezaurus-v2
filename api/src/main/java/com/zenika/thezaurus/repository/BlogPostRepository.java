@@ -12,12 +12,14 @@ import com.zenika.thezaurus.model.BlogPost;
 import com.zenika.thezaurus.model.BlogPostStatus;
 import com.zenika.thezaurus.model.PagedResult;
 import com.zenika.thezaurus.model.User;
+import com.zenika.thezaurus.util.TextSearch;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -55,22 +57,52 @@ public class BlogPostRepository {
         return querySnapshot.getDocuments().stream().map(this::readPost).collect(Collectors.toList());
     }
 
-    public PagedResult<BlogPost> findPaged(int page, int pageSize, BlogPostStatus status, String writerEmail)
+    public PagedResult<BlogPost> findPaged(
+            int page, int pageSize, BlogPostStatus status, String writerEmail, String searchQuery, String office)
             throws ExecutionException, InterruptedException {
         Query query = firestore.collection(getCollectionName());
         if (status != null) {
             query = query.whereEqualTo("status", status.name());
         }
         QuerySnapshot querySnapshot = query.get().get();
+        var search = TextSearch.prepare(searchQuery);
+        String requestedOffice = office == null ? "" : office.strip();
         List<BlogPost> matchingPosts = new ArrayList<>();
         for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
             BlogPost post = readPost(doc);
-            if (post != null && matchesWriter(post, writerEmail)) {
+            if (post != null
+                    && matchesWriter(post, writerEmail)
+                    && matchesOffice(post, requestedOffice)
+                    && matchesSearch(post, search)) {
                 matchingPosts.add(post);
             }
         }
         matchingPosts.sort(this::compareBlogPosts);
         return PagedResult.of(matchingPosts, page, pageSize);
+    }
+
+    private boolean matchesOffice(BlogPost post, String office) {
+        return office.isEmpty()
+                || (post.getOffice() != null
+                        && office.equalsIgnoreCase(post.getOffice().value()));
+    }
+
+    private boolean matchesSearch(BlogPost post, TextSearch.Query search) {
+        return search.isEmpty()
+                || search.matches(
+                        post.getTitle(),
+                        post.getTags() == null ? "" : String.join(" ", post.getTags()),
+                        writerSearchText(post));
+    }
+
+    private String writerSearchText(BlogPost post) {
+        if (post.getWriters() == null) {
+            return "";
+        }
+        return post.getWriters().stream()
+                .filter(Objects::nonNull)
+                .map(writer -> Objects.toString(writer.name(), "") + " " + Objects.toString(writer.email(), ""))
+                .collect(Collectors.joining(" "));
     }
 
     private boolean matchesWriter(BlogPost post, String email) {
