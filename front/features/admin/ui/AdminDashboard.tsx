@@ -26,7 +26,7 @@ export function AdminDashboard() {
   return (
     <div className="p-4 sm:p-6 lg:p-8 flex flex-col min-h-full">
       <PageHeader title="Administration" />
-      <Tabs value={activeTab} onChange={(_, value: AdminTab) => selectTab(value)} variant="scrollable" scrollButtons="auto" aria-label="Administration" sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}>
+      <Tabs value={activeTab} onChange={(_, value: AdminTab) => selectTab(value)} variant="scrollable" scrollButtons="auto" aria-label="Administration" sx={{ flexShrink: 0, mb: 3, borderBottom: 1, borderColor: "divider" }}>
         <Tab value="roles" id="admin-tab-roles" aria-controls="admin-panel-roles" icon={<Users size={16} />} iconPosition="start" label="Rôles utilisateurs" />
         <Tab value="templates" id="admin-tab-templates" aria-controls="admin-panel-templates" icon={<MessageSquareQuote size={16} />} iconPosition="start" label="Templates de messages" />
         <Tab value="formats" id="admin-tab-formats" aria-controls="admin-panel-formats" label="Formats de talk" />

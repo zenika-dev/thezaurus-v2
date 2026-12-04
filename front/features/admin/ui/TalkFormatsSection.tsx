@@ -2,11 +2,12 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { Alert, Chip, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField } from "@mui/material";
-import { Plus } from "lucide-react";
+import { Alert, IconButton, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip } from "@mui/material";
+import { Pencil, Plus } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FilterCriterion } from "@/shared/api/filter-criteria";
-import { CreateButton, FormDialog, PageHeader, Surface } from "@/shared/ui";
+import { Badge, CreateButton, FormDialog, PageHeader, Surface } from "@/shared/ui";
+import { statusTones } from "@/shared/lib/status-tones";
 import {
   type FormatDraft, type FormatScope, type FormatUsage, type TalkFormat,
   formatQueryKey, formatRequest, formatScopes, formatUsageQueryKey,
@@ -15,6 +16,13 @@ import {
 function formatTalksHref(id: string) {
   const filters: FilterCriterion[] = [{ field: "format", operator: "oneOf", values: [id] }];
   return `/talks?${new URLSearchParams({ filters: JSON.stringify(filters) })}`;
+}
+
+function FormatStateBadge({ archived }: { archived: boolean }) {
+  const { text, bg, darkText, darkBg } = archived ? statusTones.idea : statusTones.success;
+  return <Badge color={text} bg={bg} darkColor={darkText} darkBg={darkBg}>
+    {archived ? "Archivé" : "Actif"}
+  </Badge>;
 }
 
 export function TalkFormatsSection() {
@@ -75,14 +83,20 @@ export function TalkFormatsSection() {
           {data.map(({ format, talkCount }) => <TableRow key={format.id}>
             <TableCell component="th" scope="row">{format.label}</TableCell>
             <TableCell>{formatScopes[format.scope]}</TableCell>
-            <TableCell><Chip size="small" label={format.archived ? "Archivé" : "Actif"} /></TableCell>
+            <TableCell><FormatStateBadge archived={format.archived} /></TableCell>
             <TableCell><Link className="text-link hover:underline"
               aria-label={`${talkCount} talks au format ${format.label}`}
               href={formatTalksHref(format.id)}>
               {talkCount} talk{talkCount > 1 ? "s" : ""}
             </Link></TableCell>
-            <TableCell><button type="button" className="text-link hover:underline"
-              aria-label={`Modifier ${format.label}`} onClick={() => open(format)}>Modifier</button></TableCell>
+            <TableCell>
+              <Tooltip title="Modifier le format" describeChild>
+                <IconButton type="button" size="small"
+                  aria-label={`Modifier le format : ${format.label}`} onClick={() => open(format)}>
+                  <Pencil size={16} aria-hidden="true" />
+                </IconButton>
+              </Tooltip>
+            </TableCell>
           </TableRow>)}
         </TableBody>
       </Table>
