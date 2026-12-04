@@ -96,8 +96,10 @@ it.each([
   { edit: true, canEdit: false },
 ])("keeps talk details read-only when edit is $edit and canEdit is $canEdit", ({ edit, canEdit }) => {
   render(<SessionProvider session={{ user: { name: "Alice", roles: ["ADMIN"] }, expires: "2099-01-01" }}>
-    <TalkDetailsDialog open edit={edit} talk={{ ...existingTalk, speakers: [...existingTalk.speakers], canEdit }}
-      onClose={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} />
+    <QueryClientProvider client={new QueryClient()}>
+      <TalkDetailsDialog open edit={edit} talk={{ ...existingTalk, speakers: [...existingTalk.speakers], canEdit }}
+        onClose={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} />
+    </QueryClientProvider>
   </SessionProvider>);
   expect(screen.getByRole("dialog")).toHaveTextContent(existingTalk.title);
   expect(screen.queryByRole("button", { name: "Enregistrer" })).not.toBeInTheDocument();
