@@ -16,6 +16,8 @@ import { eligibleTalkFormats, useTalkFormats } from "@/entities/talk-format";
 import { legacyFormatLabels } from "@/entities/talk/model";
 import { ConferenceAutocomplete } from "@/entities/conference/ui/ConferenceAutocomplete";
 
+import { TalkAbstractEditor } from "./TalkAbstract";
+
 interface TalkFormDialogProps {
   open: boolean;
   title: string;
@@ -120,9 +122,8 @@ export function TalkFormDialog({ open, title, description, value, onChange, onCl
             {renderSelectField("office", "Agence", agencyLabels, true)}
           </div>
           {speakerWarning}
-          <TextField label="Abstract / Description" value={value.description} onChange={event => onChange("description", event.target.value)}
-            multiline rows={4} fullWidth required disabled={disabled} placeholder="Décrivez le contenu de votre talk..."
-            error={!!errors.description} helperText={errors.description} />
+          <TalkAbstractEditor source={value.description} onChange={description => onChange("description", description)}
+            disabled={disabled} error={errors.description} initialPreview={existingTalk} />
           <Box component="fieldset" sx={{ border: "none", p: 0, m: 0 }}>
             <Box component="legend" sx={{ display: "none" }}>Paramètres du talk</Box>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

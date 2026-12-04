@@ -15,6 +15,8 @@ import { isValidUrl } from "@/shared/lib";
 import { StatusTag } from "./TalkTags";
 import { TalkVisualButton } from "./TalkVisualButton";
 
+import { CopyTalkAbstractButton, TalkAbstractContent } from "./TalkAbstract";
+
 interface TalkReadOnlyDialogProps {
   talk: TalkData;
   onClose: () => void;
@@ -46,8 +48,11 @@ export function TalkReadOnlyDialog({ talk, onClose, success }: TalkReadOnlyDialo
         <div className="flex flex-col gap-4 mt-1">
           {talk.description && (
             <div className="bg-surface-muted p-3 rounded-lg border border-border">
-              <p className="text-xs font-semibold text-text-muted mb-1">Abstract actuel :</p>
-              <p className="text-sm text-text whitespace-pre-wrap">{talk.description}</p>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-text-muted">Abstract actuel</p>
+                <CopyTalkAbstractButton source={talk.description} />
+              </div>
+              <TalkAbstractContent source={talk.description} />
             </div>
           )}
 

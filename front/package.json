@@ -46,6 +46,9 @@
     "react-dom": "19.3.1",
     "react-error-boundary": "^6.1.6",
     "react-hook-form": "^7.92.0",
+    "react-markdown": "^10.1.0",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1",
     "tailwind-merge": "^3.7.1",
     "zod": "^4.6.7"
   },
