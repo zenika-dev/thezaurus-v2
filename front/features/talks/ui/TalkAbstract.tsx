@@ -1,8 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Alert, IconButton, Snackbar, Tab, Tabs, TextField, Tooltip } from "@mui/material";
-import { Copy, Heading2, Heading3 } from "lucide-react";
+import { Alert, Button, IconButton, Snackbar, TextField, Tooltip } from "@mui/material";
+import { Copy, Eye, Heading2, Heading3, Pencil } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -37,7 +37,7 @@ export function CopyTalkAbstractButton({ source }: { source: string }) {
 
   return <>
     <Tooltip title="Copier l’abstract Markdown">
-      <IconButton type="button" size="small" aria-label="Copier l’abstract Markdown" onClick={copyAbstract}>
+      <IconButton type="button" size="small" color="primary" aria-label="Copier l’abstract Markdown" onClick={copyAbstract}>
         <Copy size={16} aria-hidden="true" />
       </IconButton>
     </Tooltip>
@@ -103,16 +103,8 @@ export function TalkAbstractEditor({ source, onChange, disabled, error, initialP
         Abstract / Description <span aria-hidden="true">*</span>
       </label>
       <div className="min-w-0 rounded-lg border border-border">
-        <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-muted/40 px-2">
-          <Tabs value={preview ? "preview" : "write"} onChange={(_, value) => setPreview(value === "preview")}
-            aria-label="Mode de l’abstract" selectionFollowsFocus>
-            <Tab id={id + "-write"} label="Écrire" value="write" type="button" />
-            <Tab id={id + "-preview"} label="Aperçu" value="preview" type="button" />
-          </Tabs>
-          <CopyTalkAbstractButton source={source} />
-        </div>
-        <div role="tabpanel" aria-labelledby={id + "-write"} hidden={preview} className="p-2">
-          <div className="mb-2 flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-border bg-surface-muted/40 p-1.5">
+          {!preview && <div role="group" aria-label="Mise en forme de l’abstract" className="flex flex-wrap items-center gap-1">
             <Tooltip title="Titre de niveau 2">
               <span><IconButton type="button" size="small" disabled={disabled}
                 aria-label="Titre de niveau 2" onClick={() => applyLinePrefix("## ", "Titre")}>
@@ -126,13 +118,23 @@ export function TalkAbstractEditor({ source, onChange, disabled, error, initialP
               </IconButton></span>
             </Tooltip>
             <MarkdownFormattingControls disabled={disabled} applyWrap={applyWrap} applyLinePrefix={applyLinePrefix} />
+          </div>}
+          <div className="ms-auto flex items-center gap-1">
+            <Button type="button" size="small" onClick={() => setPreview(!preview)}
+              startIcon={preview ? <Pencil size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+              sx={{ minWidth: 0, px: 1 }}>
+              {preview ? "Écrire" : "Aperçu"}
+            </Button>
+            <CopyTalkAbstractButton source={source} />
           </div>
+        </div>
+        <div hidden={preview} className="p-2">
           <TextField id={id + "-source"} value={source}
             onChange={event => onChange(event.target.value)} inputRef={inputRef}
             multiline rows={4} fullWidth required disabled={disabled}
             placeholder="Décrivez le contenu de votre talk..." error={!!error} helperText={error} />
         </div>
-        <div role="tabpanel" aria-labelledby={id + "-preview"} hidden={!preview}
+        <div role="region" aria-label="Aperçu de l’abstract" hidden={!preview}
           tabIndex={preview ? 0 : undefined} className="min-h-28 p-3">
           {preview && (source.trim()
             ? <TalkAbstractContent source={source} />
