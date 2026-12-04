@@ -1,0 +1,2 @@
+FROM thezaurus-ui3-api-check
+RUN --mount=type=cache,target=/root/.m2 mvn -f /home/app/pom.xml test -Dtest=TalkRepositoryTest,BlogPostSearchTest,TextSearchTest,TalkResourceTest,BlogPostResourceTest,TalkServiceTest,BlogPostServiceTest -Dquarkus.vertx.event-loops-pool-size=2 -DargLine=-XX:ActiveProcessorCount=2
