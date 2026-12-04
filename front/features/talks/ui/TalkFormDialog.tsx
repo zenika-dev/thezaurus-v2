@@ -123,7 +123,7 @@ export function TalkFormDialog({ open, title, description, value, onChange, onCl
           </div>
           {speakerWarning}
           <TalkAbstractEditor source={value.description} onChange={description => onChange("description", description)}
-            disabled={disabled} error={errors.description} />
+            disabled={disabled} error={errors.description} initialPreview={existingTalk} />
           <Box component="fieldset" sx={{ border: "none", p: 0, m: 0 }}>
             <Box component="legend" sx={{ display: "none" }}>Paramètres du talk</Box>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

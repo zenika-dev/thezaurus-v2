@@ -49,14 +49,15 @@ export function CopyTalkAbstractButton({ source }: { source: string }) {
   </>;
 }
 
-export function TalkAbstractEditor({ source, onChange, disabled, error }: {
+export function TalkAbstractEditor({ source, onChange, disabled, error, initialPreview = false }: {
   source: string;
   onChange: (value: string) => void;
   disabled: boolean;
   error?: string;
+  initialPreview?: boolean;
 }) {
   const id = useId();
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(initialPreview);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   function replaceSelection(start: number, end: number, prefix: string, text: string, suffix = "") {
@@ -97,42 +98,47 @@ export function TalkAbstractEditor({ source, onChange, disabled, error }: {
   }
 
   return (
-    <div className="min-w-0 rounded-lg border border-border">
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-muted/40 px-2">
-        <Tabs value={preview ? "preview" : "write"} onChange={(_, value) => setPreview(value === "preview")}
-          aria-label="Mode de l’abstract" selectionFollowsFocus>
-          <Tab id={id + "-write"} label="Écrire" value="write" type="button" />
-          <Tab id={id + "-preview"} label="Aperçu" value="preview" type="button" />
-        </Tabs>
-        <CopyTalkAbstractButton source={source} />
-      </div>
-      <div role="tabpanel" aria-labelledby={id + "-write"} hidden={preview} className="p-2">
-        <div className="mb-2 flex flex-wrap items-center gap-1">
-          <Tooltip title="Titre de niveau 2">
-            <span><IconButton type="button" size="small" disabled={disabled}
-              aria-label="Titre de niveau 2" onClick={() => applyLinePrefix("## ", "Titre")}>
-              <Heading2 size={16} aria-hidden="true" />
-            </IconButton></span>
-          </Tooltip>
-          <Tooltip title="Titre de niveau 3">
-            <span><IconButton type="button" size="small" disabled={disabled}
-              aria-label="Titre de niveau 3" onClick={() => applyLinePrefix("### ", "Titre")}>
-              <Heading3 size={16} aria-hidden="true" />
-            </IconButton></span>
-          </Tooltip>
-          <MarkdownFormattingControls disabled={disabled} applyWrap={applyWrap} applyLinePrefix={applyLinePrefix} />
+    <div className="min-w-0">
+      <label htmlFor={id + "-source"} className="mb-1.5 block text-sm font-medium text-text">
+        Abstract / Description <span aria-hidden="true">*</span>
+      </label>
+      <div className="min-w-0 rounded-lg border border-border">
+        <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-muted/40 px-2">
+          <Tabs value={preview ? "preview" : "write"} onChange={(_, value) => setPreview(value === "preview")}
+            aria-label="Mode de l’abstract" selectionFollowsFocus>
+            <Tab id={id + "-write"} label="Écrire" value="write" type="button" />
+            <Tab id={id + "-preview"} label="Aperçu" value="preview" type="button" />
+          </Tabs>
+          <CopyTalkAbstractButton source={source} />
         </div>
-        <TextField id={id + "-source"} label="Abstract / Description" value={source}
-          onChange={event => onChange(event.target.value)} inputRef={inputRef}
-          multiline rows={4} fullWidth required disabled={disabled}
-          placeholder="Décrivez le contenu de votre talk..." error={!!error} helperText={error} />
-      </div>
-      <div role="tabpanel" aria-labelledby={id + "-preview"} hidden={!preview}
-        tabIndex={preview ? 0 : undefined} className="min-h-28 p-3">
-        {preview && (source.trim()
-          ? <TalkAbstractContent source={source} />
-          : <p className="text-sm text-text-muted">Aucun texte à prévisualiser.</p>)}
-        {preview && error && <p className="mt-2 text-sm text-error">{error}</p>}
+        <div role="tabpanel" aria-labelledby={id + "-write"} hidden={preview} className="p-2">
+          <div className="mb-2 flex flex-wrap items-center gap-1">
+            <Tooltip title="Titre de niveau 2">
+              <span><IconButton type="button" size="small" disabled={disabled}
+                aria-label="Titre de niveau 2" onClick={() => applyLinePrefix("## ", "Titre")}>
+                <Heading2 size={16} aria-hidden="true" />
+              </IconButton></span>
+            </Tooltip>
+            <Tooltip title="Titre de niveau 3">
+              <span><IconButton type="button" size="small" disabled={disabled}
+                aria-label="Titre de niveau 3" onClick={() => applyLinePrefix("### ", "Titre")}>
+                <Heading3 size={16} aria-hidden="true" />
+              </IconButton></span>
+            </Tooltip>
+            <MarkdownFormattingControls disabled={disabled} applyWrap={applyWrap} applyLinePrefix={applyLinePrefix} />
+          </div>
+          <TextField id={id + "-source"} value={source}
+            onChange={event => onChange(event.target.value)} inputRef={inputRef}
+            multiline rows={4} fullWidth required disabled={disabled}
+            placeholder="Décrivez le contenu de votre talk..." error={!!error} helperText={error} />
+        </div>
+        <div role="tabpanel" aria-labelledby={id + "-preview"} hidden={!preview}
+          tabIndex={preview ? 0 : undefined} className="min-h-28 p-3">
+          {preview && (source.trim()
+            ? <TalkAbstractContent source={source} />
+            : <p className="text-sm text-text-muted">Aucun texte à prévisualiser.</p>)}
+          {preview && error && <p className="mt-2 text-sm text-error">{error}</p>}
+        </div>
       </div>
     </div>
   );
