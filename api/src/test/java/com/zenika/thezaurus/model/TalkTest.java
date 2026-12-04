@@ -53,7 +53,7 @@ public class TalkTest {
         Talk withConference = talk.withConference(new Conference(null, "Devoxx", null));
 
         assertEquals("1", withConference.id());
-        assertEquals("Devoxx", withConference.conference().getName());
+        assertEquals("Devoxx", withConference.conference().name());
     }
 
     // --- Mapping Firestore ---------------------------------------------------------------------

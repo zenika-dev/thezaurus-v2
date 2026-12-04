@@ -35,6 +35,8 @@ export interface ConferenceData {
   cfpStatus: ConferenceCFPStatus;
   submittedTalksAmount: number;
   acceptedTalksAmount?: number;
+  pendingTalksAmount?: number;
+  rejectedTalksAmount?: number;
   type: ConferenceType;
   reach: ConferenceReach;
 }

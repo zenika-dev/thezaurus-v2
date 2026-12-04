@@ -1827,6 +1827,14 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "pendingTalksAmount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "rejectedTalksAmount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "cfpOpeningDate" : {
             "type" : "string"
           },
