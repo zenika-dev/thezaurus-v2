@@ -1866,6 +1866,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conferences/{id}/talk-formats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure Formats */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FormatSelection"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Conference"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Authorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -2180,6 +2243,214 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/talk-formats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TalkFormat"][];
+                    };
+                };
+                /** @description Not Authorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Create */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Draft"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TalkFormat"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Authorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/talk-formats/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Entry"][];
+                    };
+                };
+                /** @description Not Authorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/talk-formats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Draft"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TalkFormat"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Authorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -2712,6 +2983,7 @@ export interface components {
             cfpClosingDate?: string;
             type?: components["schemas"]["ConferenceType"];
             reach?: components["schemas"]["ConferenceReach"];
+            acceptedFormatIds?: string[];
         };
         ConferencePeriod: {
             start: string;
@@ -2737,6 +3009,16 @@ export interface components {
         };
         /** @enum {string} */
         DatePrecision: "DAY" | "MONTH";
+        Draft: {
+            label?: string;
+            scope?: components["schemas"]["Scope"];
+            archived?: boolean;
+        };
+        Entry: {
+            format?: components["schemas"]["TalkFormat"];
+            /** Format: int64 */
+            talkCount?: number;
+        };
         ErrorResponse: {
             timestamp?: string;
             /** Format: int32 */
@@ -2772,6 +3054,10 @@ export interface components {
             internal?: number;
             /** Format: int32 */
             external?: number;
+        };
+        FormatSelection: {
+            formatIds?: string[];
+            newReservedLabel?: string;
         };
         GooglePhotoSync: {
             idToken?: string;
@@ -2877,6 +3163,8 @@ export interface components {
         RolesUpdateRequest: {
             roles: string[];
         };
+        /** @enum {string} */
+        Scope: "DEFAULT" | "CONFERENCE_ONLY";
         Speaker: {
             name?: string;
             email?: string;
@@ -2890,8 +3178,7 @@ export interface components {
             conference?: components["schemas"]["Conference"];
             status: components["schemas"]["TalkStatus"];
             visibility: components["schemas"]["Visibility"];
-            /** @description Format proposé par TalkFormat, ou ancienne valeur conservée sans modification */
-            format: string | components["schemas"]["TalkFormat"];
+            format: string;
             date?: string;
             language?: string;
             notes?: string;
@@ -2908,8 +3195,12 @@ export interface components {
             languages?: string[];
             conferenceNames?: string[];
         };
-        /** @enum {string} */
-        TalkFormat: "quicky" | "conference" | "workshop";
+        TalkFormat: {
+            id?: string;
+            label?: string;
+            scope?: components["schemas"]["Scope"];
+            archived?: boolean;
+        };
         TalkResponse: {
             id?: string;
             title?: string;
@@ -2919,7 +3210,7 @@ export interface components {
             conference?: components["schemas"]["Conference"];
             status?: components["schemas"]["TalkStatus"];
             visibility?: components["schemas"]["Visibility"];
-            format?: string | components["schemas"]["TalkFormat"];
+            format?: string;
             date?: string;
             language?: string;
             notes?: string;
