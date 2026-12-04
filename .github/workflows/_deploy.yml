@@ -127,7 +127,6 @@ jobs:
               metadata:
                 labels:
                   app-version: "${VERSION_LABEL}"
-                  thezaurus-conference-counters: "v2"
                 annotations:
                   autoscaling.knative.dev/minScale: "0"
                   autoscaling.knative.dev/maxScale: "1"
@@ -245,7 +244,7 @@ jobs:
 
       # Mémorise la révision qui sert actuellement le trafic, pour pouvoir y revenir
       # (pas latestReadyRevisionName : après un rollback, ce n'est pas elle qui sert)
-      - name: Vérifier les writers et relever la révision de rollback
+      - name: Relever la révision de rollback
         id: previous
         shell: bash
         run: |
@@ -258,18 +257,8 @@ jobs:
           SERVICE=$(gcloud run services describe "$SERVICE_NAME" --region "$GCP_REGION" \
             --project "$GCP_PROJECT_ID" --format=json)
           REV=$(jq -er '[.status.traffic[] | select((.percent // 0) > 0)] | max_by(.percent).revisionName' <<< "$SERVICE")
-          ROUTABLE=$(jq -er '[.status.traffic[] | select((.percent // 0) > 0 or (.tag // "") != "") |
-            .revisionName // error("Révision Cloud Run non résolue")] | unique[]' <<< "$SERVICE")
-          while IFS= read -r candidate; do
-            LABEL=$(gcloud run revisions describe "$candidate" --region "$GCP_REGION" \
-              --project "$GCP_PROJECT_ID" --format=json | jq -r '.metadata.labels["thezaurus-conference-counters"] // ""')
-            if [[ "$LABEL" != v2 ]]; then
-              echo "::error::La révision $candidate peut encore écrire en V1. Pour la première bascule V2, suspendre les entrées en écriture (y compris les URL de tag, les tâches planifiées et les imports directs), attendre la fin des écritures V1, puis déployer manuellement la première révision avec le label thezaurus-conference-counters=v2. Attendre la fin de la migration avant de rétablir les écritures."
-              exit 1
-            fi
-          done <<< "$ROUTABLE"
           echo "revision=${REV}" >> "$GITHUB_OUTPUT"
-          echo "Révision V2 de rollback : $REV"
+          echo "Révision de rollback : $REV"
 
       # `replace` attend que la nouvelle révision soit prête. Si ses startupProbes
       # échouent, Cloud Run ne lui envoie aucun trafic : l'ancienne révision continue de servir.

@@ -1,7 +1,6 @@
 package com.zenika.thezaurus.repository;
 
 import com.google.api.core.ApiFuture;
-import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
@@ -14,13 +13,11 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
-import java.util.function.Supplier;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
@@ -37,11 +34,6 @@ public class ConferenceRepository {
     @ConfigProperty(name = "thezaurus.firestore.collection.prefix")
     Optional<String> collectionPrefix;
 
-    /** Limite Firestore : un WriteBatch accepte au plus 500 opérations. */
-    private static final int BATCH_SIZE = 500;
-
-    private static final int LEGACY_CONFERENCE_QUERY_LIMIT = 30;
-
     private String getCollectionName() {
         return FirestoreCollections.conferences(collectionPrefix);
     }
@@ -50,28 +42,12 @@ public class ConferenceRepository {
         ApiFuture<QuerySnapshot> query =
                 firestore.collection(getCollectionName()).get();
         QuerySnapshot querySnapshot = query.get();
-        var conferences = new LinkedHashMap<String, Conference>();
-        var legacyIds = new ArrayList<String>();
+        var conferences = new ArrayList<Conference>();
         for (var document : querySnapshot.getDocuments()) {
-            var stored = readStoredConference(document, logger);
-            if (stored == null) continue;
-            conferences.put(document.getId(), stored.conference());
-            if (stored.legacy()) legacyIds.add(document.getId());
+            var conference = readConference(document, logger);
+            if (conference != null) conferences.add(conference);
         }
-
-        for (int offset = 0; offset < legacyIds.size(); offset += LEGACY_CONFERENCE_QUERY_LIMIT) {
-            var ids = legacyIds.subList(offset, Math.min(offset + LEGACY_CONFERENCE_QUERY_LIMIT, legacyIds.size()));
-            try {
-                var counts = ConferenceCounters.readLegacyCounts(talks(), ids);
-                for (String id : ids)
-                    counts.getOrDefault(id, ConferenceCounters.ZERO).applyTo(conferences.get(id));
-            } catch (ExecutionException failure) {
-                logger.errorv(failure, "Compteurs V1 indisponibles pour les conférences {0}", ids);
-                throw new WebApplicationException(
-                        "Compteurs de conférence temporairement indisponibles.", failure, 503);
-            }
-        }
-        return new ArrayList<>(conferences.values());
+        return conferences;
     }
 
     public Conference findById(String id) throws ExecutionException, InterruptedException {
@@ -81,39 +57,17 @@ public class ConferenceRepository {
         if (!document.exists()) {
             return null;
         }
-        return readConference(document);
+        return readConference(document, logger);
     }
 
-    private CollectionReference talks() {
-        return firestore.collection(FirestoreCollections.talks(collectionPrefix));
-    }
-
-    private Conference readConference(DocumentSnapshot document) throws ExecutionException, InterruptedException {
-        return readConference(document, this::talks, logger);
-    }
-
-    static Conference readConference(DocumentSnapshot document, Supplier<CollectionReference> talks, Logger logger)
-            throws ExecutionException, InterruptedException {
-        var stored = readStoredConference(document, logger);
-        if (stored == null) return null;
-        var conference = stored.conference();
-        if (stored.legacy()) {
-            ConferenceCounters.readLegacyCounts(talks.get(), document.getId()).applyTo(conference);
-        }
-        return conference;
-    }
-
-    private static StoredConference readStoredConference(DocumentSnapshot document, Logger logger) {
+    static Conference readConference(DocumentSnapshot document, Logger logger) {
         try {
-            Conference conference = document.toObject(Conference.class);
-            return conference == null ? null : new StoredConference(conference, ConferenceCounters.isLegacy(document));
+            return document.toObject(Conference.class);
         } catch (RuntimeException failure) {
             logger.errorv(failure, "Conférence {0} illisible, document ignoré", document.getId());
             return null;
         }
     }
-
-    private record StoredConference(Conference conference, boolean legacy) {}
 
     public Conference create(Conference conference) throws ExecutionException, InterruptedException {
         if (conference.getId() == null || conference.getId().isEmpty()) {
@@ -122,7 +76,6 @@ public class ConferenceRepository {
         DocumentReference docRef = firestore.collection(getCollectionName()).document(conference.getId());
         ConferenceCounters.ZERO.applyTo(conference);
         Map<String, Object> payload = payload(conference);
-        payload.put(ConferenceCounters.VERSION_FIELD, ConferenceCounters.VERSION);
         ApiFuture<WriteResult> result = docRef.create(payload);
         result.get();
         return conference;
@@ -158,7 +111,6 @@ public class ConferenceRepository {
         for (DocumentSnapshot document : firestore
                 .collection(getCollectionName())
                 .select(
-                        ConferenceCounters.VERSION_FIELD,
                         "deleting",
                         ConferenceCounters.SUBMITTED_FIELD,
                         ConferenceCounters.ACCEPTED_FIELD,

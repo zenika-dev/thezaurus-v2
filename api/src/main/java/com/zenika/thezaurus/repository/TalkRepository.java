@@ -170,7 +170,7 @@ public class TalkRepository {
     }
 
     private Conference readLinkedConference(DocumentSnapshot document) throws ExecutionException, InterruptedException {
-        return ConferenceRepository.readConference(document, () -> firestore.collection(getCollectionName()), logger);
+        return ConferenceRepository.readConference(document, logger);
     }
 
     private Talk resolveConference(Talk talk, Map<String, Conference> cache)

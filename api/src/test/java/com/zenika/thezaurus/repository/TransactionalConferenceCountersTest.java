@@ -134,7 +134,6 @@ class TransactionalConferenceCountersTest {
         } else {
             Query query = mock(Query.class);
             when(collection.select(
-                            ConferenceCounters.VERSION_FIELD,
                             "deleting",
                             ConferenceCounters.SUBMITTED_FIELD,
                             ConferenceCounters.ACCEPTED_FIELD,
@@ -218,7 +217,6 @@ class TransactionalConferenceCountersTest {
         Map<String, Object> fields = data.get("test_conferences/" + id);
         assertEquals(submitted, ((Number) fields.get("submittedTalksAmount")).longValue());
         assertEquals(accepted, ((Number) fields.get("acceptedTalksAmount")).longValue());
-        assertEquals(ConferenceCounters.VERSION, fields.get(ConferenceCounters.VERSION_FIELD));
     }
 
     @ParameterizedTest
@@ -425,7 +423,7 @@ class TransactionalConferenceCountersTest {
         failScanFor = "b";
         assertThrows(IllegalStateException.class, () -> conferenceRepository.migrateStatistics());
         counts("a", 1, 1);
-        assertFalse(data.get("test_conferences/b").containsKey(ConferenceCounters.VERSION_FIELD));
+        assertFalse(data.get("test_conferences/b").containsKey(ConferenceCounters.PENDING_FIELD));
         failScanFor = null;
         assertEquals(1, conferenceRepository.migrateStatistics());
         counts("b", 1, 0);
@@ -452,7 +450,7 @@ class TransactionalConferenceCountersTest {
     }
 
     @Test
-    void migrationRepairsVersionedButIncompleteOrInvalidCounters() throws Exception {
+    void migrationRepairsIncompleteOrInvalidCounters() throws Exception {
         conference("a", 99, 0);
         data.get("test_conferences/a").remove("acceptedTalksAmount");
         conference("b", 0, 2);
@@ -474,14 +472,12 @@ class TransactionalConferenceCountersTest {
     }
 
     @Test
-    void migratesVersionOneToFourExactCounters() throws Exception {
+    void completesExistingConferencesThatOnlyHaveTwoCounters() throws Exception {
         data.put(
                 "test_conferences/a",
                 new HashMap<>(Map.of(
                         "name",
                         "Conference",
-                        ConferenceCounters.VERSION_FIELD,
-                        1L,
                         ConferenceCounters.SUBMITTED_FIELD,
                         4L,
                         ConferenceCounters.ACCEPTED_FIELD,
@@ -497,27 +493,5 @@ class TransactionalConferenceCountersTest {
         assertEquals(1L, data.get("test_conferences/a").get(ConferenceCounters.REJECTED_FIELD));
         assertEquals(0, conferenceRepository.migrateStatistics());
         assertEquals(1, scans);
-    }
-
-    @Test
-    void readsConsistentCountsAfterAnOldWriterDowngradesTheVersion() throws Exception {
-        conference("a", new ConferenceCounters.Counts(1, 0, 0));
-        storedTalk("talk", "a", "REJECTED");
-        data.get("test_conferences/a").put(ConferenceCounters.VERSION_FIELD, 1L);
-        var query = mock(QuerySnapshot.class);
-        var legacySnapshot = snapshot("test_conferences/a");
-        when(query.getDocuments()).thenReturn(List.of(legacySnapshot));
-        when(conferences.get()).thenReturn(ApiFutures.immediateFuture(query));
-        when(talks.whereIn("conference.id", List.of("a")))
-                .thenAnswer(ignored -> talks.whereEqualTo("conference.id", "a"));
-        when(reference("test_conferences/a").get())
-                .thenAnswer(ignored -> ApiFutures.immediateFuture(snapshot("test_conferences/a")));
-
-        for (var conference : List.of(conferenceRepository.findAll().getFirst(), conferenceRepository.findById("a"))) {
-            assertEquals(1, conference.getSubmittedTalksAmount());
-            assertEquals(0, conference.getPendingTalksAmount());
-            assertEquals(1, conference.getRejectedTalksAmount());
-        }
-        assertEquals(1L, data.get("test_conferences/a").get(ConferenceCounters.VERSION_FIELD));
     }
 }

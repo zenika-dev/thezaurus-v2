@@ -169,7 +169,6 @@ public class TalkRepositoryTest {
         Mockito.when(conferenceRef.get()).thenReturn(ApiFutures.immediateFuture(conferenceDoc));
         Mockito.when(conferenceDoc.exists()).thenReturn(true);
         Mockito.when(conferenceDoc.getReference()).thenReturn(conferenceRef);
-        Mockito.when(conferenceDoc.getLong(ConferenceCounters.VERSION_FIELD)).thenReturn(ConferenceCounters.VERSION);
         Mockito.when(conferenceDoc.getLong("submittedTalksAmount")).thenReturn(0L);
         Mockito.when(conferenceDoc.getLong("acceptedTalksAmount")).thenReturn(0L);
         Mockito.when(conferenceDoc.getLong(ConferenceCounters.PENDING_FIELD)).thenReturn(0L);
@@ -191,7 +190,6 @@ public class TalkRepositoryTest {
         Mockito.when(transaction.get(conferenceRef)).thenReturn(ApiFutures.immediateFuture(conferenceDoc));
         Mockito.when(conferenceDoc.exists()).thenReturn(true);
         Mockito.when(conferenceDoc.getReference()).thenReturn(conferenceRef);
-        Mockito.when(conferenceDoc.getLong(ConferenceCounters.VERSION_FIELD)).thenReturn(ConferenceCounters.VERSION);
         Mockito.when(conferenceDoc.getLong("submittedTalksAmount")).thenReturn(0L);
         Mockito.when(conferenceDoc.getLong("acceptedTalksAmount")).thenReturn(0L);
         Mockito.when(conferenceDoc.getLong(ConferenceCounters.PENDING_FIELD)).thenReturn(0L);

@@ -18,3 +18,9 @@ Un talk compte une fois pour la conférence à laquelle il est rattaché par ide
 | Refus | `REJECTED` |
 
 L’API stocke les quatre compteurs sur chaque conférence et les renvoie dans `GET /conferences`. La création, la modification ou la suppression d’un talk et la mise à jour des compteurs concernés se font dans la même transaction Firestore. Le front calcule les cumuls annuels à partir du catalogue partagé avec la liste.
+
+## Première mise en service des quatre compteurs
+
+Si l’environnement comporte déjà des données, suspendre les écritures sur les talks et les conférences avant de lancer le déploiement habituel. Inclure les accès directs aux révisions Cloud Run, les tâches planifiées et les imports, puis attendre la fin des écritures en cours.
+
+Au démarrage, l’API recalcule les compteurs manquants ou incohérents à partir des talks. Cloud Run attend que l’API soit prête avant d’envoyer le trafic à la nouvelle révision. Rétablir les écritures après le succès du déploiement. En cas d’échec ou de retour à la révision précédente pendant cette bascule, garder les écritures suspendues jusqu’au prochain déploiement réussi.

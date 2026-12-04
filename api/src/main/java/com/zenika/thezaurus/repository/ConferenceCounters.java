@@ -8,16 +8,12 @@ import com.google.cloud.firestore.Transaction;
 import com.zenika.thezaurus.model.Conference;
 import com.zenika.thezaurus.model.ConferenceTalkStatus;
 import com.zenika.thezaurus.model.Talk;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
 /** All reads (including first-time initialization) must precede writes in the caller's transaction. */
 final class ConferenceCounters {
-    static final String VERSION_FIELD = "conferenceStatisticsVersion";
-    static final long VERSION = 2L;
     static final Counts ZERO = new Counts(0, 0, 0);
     static final String SUBMITTED_FIELD = "submittedTalksAmount";
     static final String ACCEPTED_FIELD = "acceptedTalksAmount";
@@ -60,9 +56,7 @@ final class ConferenceCounters {
                     PENDING_FIELD,
                     pending,
                     REJECTED_FIELD,
-                    rejected,
-                    VERSION_FIELD,
-                    VERSION);
+                    rejected);
         }
 
         boolean valid() {
@@ -90,16 +84,11 @@ final class ConferenceCounters {
         return value instanceof String id && TalkRepository.isConferenceDocumentId(id) ? id : null;
     }
 
-    static boolean isLegacy(DocumentSnapshot conference) {
-        return Long.valueOf(1L).equals(conference.getLong(VERSION_FIELD));
-    }
-
     static boolean initialized(DocumentSnapshot conference) {
         return storedCounts(conference).isPresent();
     }
 
     private static Optional<Counts> storedCounts(DocumentSnapshot conference) {
-        if (!Long.valueOf(VERSION).equals(conference.getLong(VERSION_FIELD))) return Optional.empty();
         Long submitted = conference.getLong(SUBMITTED_FIELD);
         Long pending = conference.getLong(PENDING_FIELD);
         Long accepted = conference.getLong(ACCEPTED_FIELD);
@@ -113,24 +102,9 @@ final class ConferenceCounters {
             throws ExecutionException, InterruptedException {
         var stored = storedCounts(conference);
         if (stored.isPresent()) return stored.get();
-        // The query and version marker commit atomically with any talk mutation. On conflict,
+        // The recount commits atomically with any talk mutation. On conflict,
         // Firestore retries against a fresh snapshot instead of overwriting concurrent deltas.
         return count(transaction.get(talks.whereEqualTo("conference.id", id)).get());
-    }
-
-    static Counts readLegacyCounts(CollectionReference talks, String id)
-            throws ExecutionException, InterruptedException {
-        return count(talks.whereEqualTo("conference.id", id).get().get());
-    }
-
-    static Map<String, Counts> readLegacyCounts(CollectionReference talks, List<String> ids)
-            throws ExecutionException, InterruptedException {
-        var countsByConference = new HashMap<String, Counts>();
-        var snapshot = talks.whereIn("conference.id", ids).get().get();
-        for (var talk : snapshot.getDocuments()) {
-            countsByConference.merge(talk.getString("conference.id"), storedContribution(talk), Counts::plus);
-        }
-        return countsByConference;
     }
 
     private static Counts count(QuerySnapshot snapshot) {
