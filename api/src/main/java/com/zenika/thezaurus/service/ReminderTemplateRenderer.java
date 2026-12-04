@@ -97,7 +97,7 @@ public class ReminderTemplateRenderer {
         ReminderTemplateView template = validate(subject, bodyHtml);
         String date = date(effectiveDate(talk));
         String conference =
-                talk.conference() == null ? "" : text(talk.conference().getName());
+                talk.conference() == null ? "" : text(talk.conference().name());
         Map<String, Object> data = new HashMap<>();
         data.put("talkTitle", text(talk.title()));
         data.put("talkDate", date);
@@ -215,9 +215,9 @@ public class ReminderTemplateRenderer {
         if (talk.date() != null && !talk.date().isBlank()) {
             return talk.date().trim();
         }
-        if (talk.conference() != null && talk.conference().getDate() != null) {
-            String end = talk.conference().getDate().getEnd();
-            String start = talk.conference().getDate().getStart();
+        if (talk.conference() != null && talk.conference().date() != null) {
+            String end = talk.conference().date().getEnd();
+            String start = talk.conference().date().getStart();
             if (end != null && !end.isBlank()) {
                 if (start != null && !start.isBlank()) {
                     try {

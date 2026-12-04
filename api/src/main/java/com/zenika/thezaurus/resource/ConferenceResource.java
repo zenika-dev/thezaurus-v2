@@ -66,7 +66,7 @@ public class ConferenceResource {
     }
 
     private boolean isTypeOrReachMissing(Conference conference) {
-        return conference.getType() == null || conference.getReach() == null;
+        return conference.type() == null || conference.reach() == null;
     }
 
     @DELETE

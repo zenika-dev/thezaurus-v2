@@ -156,7 +156,7 @@ public class TalkRepository {
     }
 
     static String linkedConferenceId(Talk talk) {
-        String id = talk.conference() == null ? null : talk.conference().getId();
+        String id = talk.conference() == null ? null : talk.conference().id();
         return isConferenceDocumentId(id) ? id : null;
     }
 
@@ -188,7 +188,7 @@ public class TalkRepository {
         return talk.withConference(
                 conference != null
                         ? conference
-                        : new Conference(null, talk.conference().getName(), null));
+                        : new Conference(null, talk.conference().name(), null));
     }
 
     /** Read only preview labels, with a stable document-ID cursor and bounded Firestore reads. */
@@ -262,7 +262,7 @@ public class TalkRepository {
             Conference selected = talk.conference();
             Map<String, String> storedConference = null;
             Conference current = selected;
-            String newId = selected != null ? selected.getId() : null;
+            String newId = selected != null ? selected.id() : null;
             if (newId != null && newId.isBlank()) newId = null;
             String oldId = stored != null ? ConferenceCounters.conferenceId(stored) : null;
             Map<String, DocumentSnapshot> conferenceDocuments = new HashMap<>();
@@ -286,10 +286,10 @@ public class TalkRepository {
                 storedConference = Map.of("id", newId);
                 conferenceDocuments.put(newId, conference);
             } else if (selected != null
-                    && selected.getName() != null
-                    && !selected.getName().isBlank()) {
-                storedConference = Map.of("name", selected.getName().trim());
-                current = new Conference(null, selected.getName().trim(), null);
+                    && selected.name() != null
+                    && !selected.name().isBlank()) {
+                storedConference = Map.of("name", selected.name().trim());
+                current = new Conference(null, selected.name().trim(), null);
             }
             if (oldId != null && !oldId.equals(newId)) {
                 DocumentReference oldReference = firestore
@@ -329,10 +329,10 @@ public class TalkRepository {
             // Slack historically placed the presentation date inside the embedded conference.
             if ((talk.date() == null || talk.date().isBlank())
                     && selected != null
-                    && selected.getId() == null
-                    && selected.getDate() != null
-                    && selected.getDate().getStart() != null) {
-                payload.put("date", selected.getDate().getStart());
+                    && selected.id() == null
+                    && selected.date() != null
+                    && selected.date().getStart() != null) {
+                payload.put("date", selected.date().getStart());
             }
             for (var update : updates) update.write(transaction);
             if (canEdit == null) transaction.create(reference, payload);

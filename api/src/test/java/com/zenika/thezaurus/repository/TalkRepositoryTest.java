@@ -174,7 +174,7 @@ public class TalkRepositoryTest {
         Mockito.when(conferenceDoc.getLong(ConferenceCounters.PENDING_FIELD)).thenReturn(0L);
         Mockito.when(conferenceDoc.getLong(ConferenceCounters.REJECTED_FIELD)).thenReturn(0L);
         Mockito.when(conferenceDoc.toObject(Conference.class)).thenReturn(new Conference("conf", "Current name", null));
-        assertEquals("Current name", repository.findById("talk").conference().getName());
+        assertEquals("Current name", repository.findById("talk").conference().name());
     }
 
     @Test

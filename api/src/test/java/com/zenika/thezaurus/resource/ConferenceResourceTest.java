@@ -161,8 +161,8 @@ public class ConferenceResourceTest {
                 .body("type", is("Marketing / business"))
                 .body("reach", is("Régionale"));
 
-        assertEquals(ConferenceType.MARKETING_BUSINESS, captor.getValue().getType());
-        assertEquals(ConferenceReach.REGIONALE, captor.getValue().getReach());
+        assertEquals(ConferenceType.MARKETING_BUSINESS, captor.getValue().type());
+        assertEquals(ConferenceReach.REGIONALE, captor.getValue().reach());
     }
 
     @Test
@@ -187,6 +187,6 @@ public class ConferenceResourceTest {
                 .body("cfpOpeningDate", is("2026-01-10"))
                 .body("cfpClosingDate", is("2026-02-10"));
 
-        assertEquals("2026-01-10", captor.getValue().getCfpOpeningDate());
+        assertEquals("2026-01-10", captor.getValue().cfpOpeningDate());
     }
 }

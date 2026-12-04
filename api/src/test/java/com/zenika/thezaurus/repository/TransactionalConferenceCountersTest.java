@@ -232,10 +232,10 @@ class TransactionalConferenceCountersTest {
             throws Exception {
         conference("a", 0, 0);
         var created = repository.create(talk("a", TalkStatus.valueOf(status)));
-        assertEquals(submitted, created.conference().getSubmittedTalksAmount());
-        assertEquals(accepted, created.conference().getAcceptedTalksAmount());
-        assertEquals(pending, created.conference().getPendingTalksAmount());
-        assertEquals(rejected, created.conference().getRejectedTalksAmount());
+        assertEquals(submitted, created.conference().submittedTalksAmount().longValue());
+        assertEquals(accepted, created.conference().acceptedTalksAmount().longValue());
+        assertEquals(pending, created.conference().pendingTalksAmount().longValue());
+        assertEquals(rejected, created.conference().rejectedTalksAmount().longValue());
         counts("a", submitted, accepted);
         assertEquals(pending, data.get("test_conferences/a").get(ConferenceCounters.PENDING_FIELD));
         assertEquals(rejected, data.get("test_conferences/a").get(ConferenceCounters.REJECTED_FIELD));
@@ -259,8 +259,8 @@ class TransactionalConferenceCountersTest {
         var updated = repository.update("talk", talk("a", TalkStatus.valueOf(after)), ignored -> true);
         counts("a", submitted, accepted);
         if (!before.equals("ACCEPTED") || !after.equals("DONE")) {
-            assertEquals(submitted, updated.conference().getSubmittedTalksAmount());
-            assertEquals(accepted, updated.conference().getAcceptedTalksAmount());
+            assertEquals(submitted, updated.conference().submittedTalksAmount().longValue());
+            assertEquals(accepted, updated.conference().acceptedTalksAmount().longValue());
         }
         var expected = ConferenceCounters.contribution(after);
         assertEquals(expected.pending(), data.get("test_conferences/a").get(ConferenceCounters.PENDING_FIELD));
@@ -354,7 +354,7 @@ class TransactionalConferenceCountersTest {
         Conference input = new Conference("a", "Renamed", null).withIdAndCounters("a", 999, 999, 0, 0);
         Conference result = conferenceRepository.update("a", input);
         counts("a", 4, 2);
-        assertEquals(4, result.getSubmittedTalksAmount());
+        assertEquals(4, result.submittedTalksAmount());
         assertEquals(0, scans);
     }
 
